@@ -9,9 +9,9 @@ import {
   heatColor,
   lonLatToWorld,
   MAX_HEAT_OPACITY,
-  MAX_RASTER,
   MIN_HEAT_OPACITY,
   normalisePrefs,
+  renderTuning,
   sanitizeRoutes,
   shouldRefit,
   sportTypesFromRoutes,
@@ -265,8 +265,9 @@ function drawHeat(routes: SanitizedRoute[], bounds: HeatBounds): HTMLCanvasEleme
   const spanY = Math.max(MIN_SPAN, se.y - nw.y);
   const longestSpan = Math.max(spanX, spanY);
 
+  const tuning = renderTuning(routes.length);
   const longSide = Math.min(
-    MAX_RASTER,
+    tuning.rasterLongSide,
     Math.max(MIN_RASTER, Math.round(longestSpan * RASTER_SCALE)),
   );
   const width = Math.max(1, Math.round((longSide * spanX) / longestSpan));
@@ -401,7 +402,7 @@ function drawHeat(routes: SanitizedRoute[], bounds: HeatBounds): HTMLCanvasEleme
     ctx.restore();
   }
 
-  ctx.lineCap = 'round';
+  ctx.lineCap = tuning.lineCap;
   ctx.lineJoin = 'round';
   ctx.lineWidth = coreWidth;
   for (let level = 0; level < HEAT_LEVELS; level++) {
