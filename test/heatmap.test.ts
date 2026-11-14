@@ -183,14 +183,17 @@ describe('sportTypes', () => {
     ]);
   });
 
-  it('produces the same chips from sanitised routes without sanitising again', () => {
+  it('counts chips straight from sanitised routes', () => {
     const acts = [
       activity('a', [[51.5, -0.1], [51.51, -0.1]], 'Run'),
-      activity('b', [[51.5, -0.1], [51.51, -0.1]], 'Run'),
-      activity('c', [[51.5, -0.1], [51.51, -0.1]], 'Ride'),
+      activity('b', [[51.5, -0.1], [51.51, -0.1]], 'Ride'),
+      activity('c', [[51.5, -0.1], [51.51, -0.1]], 'Run'),
       activity('d', null, 'Swim'),
     ];
-    expect(sportTypesFromRoutes(sanitizeRoutes(acts))).toEqual(sportTypes(acts));
+    expect(sportTypesFromRoutes(sanitizeRoutes(acts))).toEqual([
+      { type: 'Run', count: 2 },
+      { type: 'Ride', count: 1 },
+    ]);
   });
 });
 

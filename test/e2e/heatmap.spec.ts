@@ -55,6 +55,16 @@ async function overlayStats(page: Page): Promise<OverlayStats> {
   });
 }
 
+/** Long side of the rendered heat raster, in pixels. */
+async function overlayLongSide(page: Page): Promise<number> {
+  return page
+    .locator('.heatmap-overlay')
+    .evaluate((node) => {
+      const img = node as HTMLImageElement;
+      return Math.max(img.naturalWidth, img.naturalHeight);
+    });
+}
+
 const CSV_HEADER =
   'Activity ID,Activity Date,Activity Name,Activity Type,Distance,Elapsed Time,Moving Time,Average Heart Rate,Max Heart Rate,Average Speed,Elevation Gain,Average Run Cadence';
 
@@ -303,6 +313,39 @@ test('a large export renders the heat without hanging', async ({ page }) => {
       { timeout: 15_000 },
     )
     .toBeGreaterThan(0);
+  expect((await overlayStats(page)).opaque).toBeGreaterThan(0);
+  // Route-count tuning must reach the renderer: 800+ routes drop to a 1024 px raster.
+  expect(await overlayLongSide(page)).toBe(1024);
+});
+
+test('a small export keeps the full heat raster', async ({ page }) => {
+  // Guards the other side of the tier: under 400 routes the raster still caps at 2048,
+  // so route ends and zoomed detail stay as sharp as they were before the tuning.
+  const files: Record<string, string> = {};
+  const rows: string[] = [];
+  const tracks: Array<Array<[number, number]>> = [
+    [
+      [51.5, -0.3],
+      [51.51, -0.15],
+      [51.5, 0],
+    ],
+    [
+      [51.52, -0.28],
+      [51.53, -0.14],
+      [51.52, 0.01],
+    ],
+  ];
+  tracks.forEach((track, i) => {
+    files[`activities/2024-06-01_Test_Run_${7000 + i}.gpx`] = gpx(track, `Run ${i}`);
+    rows.push(
+      `${7000 + i},2024-06-01 7:00:00 AM,Test Run ${i},Run,5.0,1800,1700,150,175,2.0,50,88`,
+    );
+  });
+  files['activities.csv'] = `${CSV_HEADER}\n${rows.join('\n')}`;
+
+  await importZip(page, files);
+  await page.locator('[data-testid="nav-tab-heatmap"]').click();
+  await expect.poll(() => overlayLongSide(page)).toBe(2048);
   expect((await overlayStats(page)).opaque).toBeGreaterThan(0);
 });
 
