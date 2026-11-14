@@ -12,6 +12,24 @@ export const GAMMA = 0.85;
 /** Longest raster edge, capping buffer size on very large viewports. */
 export const MAX_RASTER = 2048;
 
+/** Raster size and stroke cap chosen from the number of routes being drawn. */
+export interface RenderTuning {
+  /** Long side of the heat raster in pixels. */
+  rasterLongSide: number;
+  /** Canvas line cap for the core stroke. */
+  lineCap: 'round' | 'square';
+}
+
+/**
+ * Large exports trade raster sharpness for render time: 2048 px is only worth it when
+ * the overlay holds few routes, and square caps avoid a round cap at every colour run.
+ */
+export function renderTuning(routeCount: number): RenderTuning {
+  if (routeCount >= 800) return { rasterLongSide: 1024, lineCap: 'square' };
+  if (routeCount >= 400) return { rasterLongSide: 1536, lineCap: 'round' };
+  return { rasterLongSide: MAX_RASTER, lineCap: 'round' };
+}
+
 /** `localStorage` key for the persisted heatmap preferences. */
 export const HEATMAP_PREFS_KEY = 'heatmapPrefs';
 

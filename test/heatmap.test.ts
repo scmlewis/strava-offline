@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HEAT_MAX_COUNT,
   MAX_POINT_RADIUS_KM,
+  MAX_RASTER,
   MIN_SPAN_DEG,
   TILE_ATTRIBUTION,
   TILE_URL,
@@ -11,6 +12,7 @@ import {
   heatColor,
   lonLatToWorld,
   normalisePrefs,
+  renderTuning,
   sanitizeRoutes,
   shouldRefit,
   sportTypes,
@@ -271,5 +273,23 @@ describe('line heat scale', () => {
     expect(heatColor(1)).toEqual([255, 246, 200]);
     expect(heatColor(-5)).toEqual(heatColor(0));
     expect(heatColor(5)).toEqual(heatColor(1));
+  });
+});
+
+describe('renderTuning', () => {
+  it('keeps full resolution and round caps for small exports', () => {
+    expect(renderTuning(1)).toEqual({ rasterLongSide: MAX_RASTER, lineCap: 'round' });
+    expect(renderTuning(399)).toEqual({ rasterLongSide: MAX_RASTER, lineCap: 'round' });
+  });
+
+  it('steps down at 400 and 800 routes', () => {
+    expect(renderTuning(400)).toEqual({ rasterLongSide: 1536, lineCap: 'round' });
+    expect(renderTuning(799)).toEqual({ rasterLongSide: 1536, lineCap: 'round' });
+    expect(renderTuning(800)).toEqual({ rasterLongSide: 1024, lineCap: 'square' });
+    expect(renderTuning(1200)).toEqual({ rasterLongSide: 1024, lineCap: 'square' });
+  });
+
+  it('never exceeds the maximum raster', () => {
+    expect(renderTuning(0).rasterLongSide).toBeLessThanOrEqual(MAX_RASTER);
   });
 });
