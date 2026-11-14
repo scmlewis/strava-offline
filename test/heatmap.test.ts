@@ -16,6 +16,7 @@ import {
   sanitizeRoutes,
   shouldRefit,
   sportTypes,
+  sportTypesFromRoutes,
   worldToLonLat,
 } from '../src/data/heatmap';
 import type { Activity } from '../src/data/types';
@@ -180,6 +181,16 @@ describe('sportTypes', () => {
       { type: 'Ride', count: 1 },
       { type: 'Unknown', count: 1 },
     ]);
+  });
+
+  it('produces the same chips from sanitised routes without sanitising again', () => {
+    const acts = [
+      activity('a', [[51.5, -0.1], [51.51, -0.1]], 'Run'),
+      activity('b', [[51.5, -0.1], [51.51, -0.1]], 'Run'),
+      activity('c', [[51.5, -0.1], [51.51, -0.1]], 'Ride'),
+      activity('d', null, 'Swim'),
+    ];
+    expect(sportTypesFromRoutes(sanitizeRoutes(acts))).toEqual(sportTypes(acts));
   });
 });
 

@@ -14,7 +14,7 @@ import {
   normalisePrefs,
   sanitizeRoutes,
   shouldRefit,
-  sportTypes,
+  sportTypesFromRoutes,
   TILE_ATTRIBUTION,
   TILE_URL,
   type HeatBounds,
@@ -547,7 +547,7 @@ export function renderHeatmapTab(acts: Activity[]): HTMLElement {
   destroyHeatmap();
   prefs = loadPrefs();
   const routes = sanitizeRoutes(acts);
-  const types = sportTypes(acts);
+  const types = sportTypesFromRoutes(routes);
 
   // Drop persisted sports that no longer exist, otherwise a stale filter would hide
   // every route with no indication why.

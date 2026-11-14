@@ -322,13 +322,13 @@ export function shouldRefit(
 }
 
 /**
- * Sport chips for route-bearing activities only, so counts match what the heat
- * layer can actually draw. Sorted by frequency, then alphabetically.
+ * Sport chips for already-sanitised routes, so a caller that has just sanitised does
+ * not pay for a second pass over every activity.
  */
-export function sportTypes(acts: Activity[]): SportTypeCount[] {
+export function sportTypesFromRoutes(routes: SanitizedRoute[]): SportTypeCount[] {
   const counts = new Map<string, number>();
 
-  for (const route of sanitizeRoutes(acts)) {
+  for (const route of routes) {
     const type = normaliseType(route.type);
     counts.set(type, (counts.get(type) ?? 0) + 1);
   }
@@ -336,4 +336,12 @@ export function sportTypes(acts: Activity[]): SportTypeCount[] {
   return [...counts.entries()]
     .map(([type, count]) => ({ type, count }))
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+}
+
+/**
+ * Sport chips for route-bearing activities only, so counts match what the heat
+ * layer can actually draw. Sorted by frequency, then alphabetically.
+ */
+export function sportTypes(acts: Activity[]): SportTypeCount[] {
+  return sportTypesFromRoutes(sanitizeRoutes(acts));
 }
