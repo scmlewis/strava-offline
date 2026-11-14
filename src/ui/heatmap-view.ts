@@ -377,7 +377,7 @@ function drawHeat(routes: SanitizedRoute[], bounds: HeatBounds): HTMLCanvasEleme
     return `rgb(${r}, ${g}, ${b})`;
   };
   // Scale with the raster so the on-screen weight stays constant: the overlay is drawn
-  // at up to 2048 px and Leaflet then fits it to the viewport, downscaling by 2–4×.
+  // at the tuned long side (≤2048 px) and Leaflet then fits it to the viewport.
   const coreWidth = Math.min(8, Math.max(2, longSide / 280));
 
   // Glow is derived from the overlap grid and composited once. Stroking a wide halo

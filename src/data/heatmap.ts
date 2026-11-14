@@ -323,7 +323,8 @@ export function shouldRefit(
 
 /**
  * Sport chips for already-sanitised routes, so a caller that has just sanitised does
- * not pay for a second pass over every activity.
+ * not pay for a second pass over every activity. Sorted by frequency, then
+ * alphabetically, because the view lays the chips out in this order.
  */
 export function sportTypesFromRoutes(routes: SanitizedRoute[]): SportTypeCount[] {
   const counts = new Map<string, number>();
