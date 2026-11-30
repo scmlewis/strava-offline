@@ -418,3 +418,40 @@ kbd {
   background: var(--surface-container-high);
   color: var(--on-surface);
 }
+
+/* Data banner (Tier 0): stale-data notice and empty-filter state.
+   Uses the app's own tokens so it follows light and dark themes. */
+#data-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--shape-md, 12px);
+  border: 1px solid var(--outline-variant, rgba(127, 127, 127, 0.3));
+  border-left: 3px solid var(--outline-strong, #888);
+  background: var(--surface-container, transparent);
+  color: var(--fg, inherit);
+  font-size: 13px;
+  line-height: 1.5;
+}
+#data-banner[hidden] { display: none; }
+#data-banner.banner-stale { border-left-color: var(--warn, #d97706); }
+#data-banner.banner-empty { border-left-color: var(--primary, #3b82f6); }
+#data-banner .banner-action {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: var(--shape-sm, 8px);
+  border: 1px solid var(--outline-strong, currentColor);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* More sheet is phone-only; desktop sidebar lists every section. */
+.nav-more { display: none; }
+/* Desktop: the sheet's items become ordinary sidebar entries (display: contents
+   ignores the hidden attribute), so all seven sections stay visible. */
+.nav-sheet { display: contents; }

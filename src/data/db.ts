@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { Activity, ZonesConfig, Units, Goals, Preferences } from './types';
 import { DEFAULT_ZONES } from './zones';
+import { mergeActivity } from './merge';
 
 export class StravaDB extends Dexie {
   activities!: Table<Activity, string>;
@@ -13,7 +14,9 @@ export class StravaDB extends Dexie {
 export const db = new StravaDB();
 
 export async function saveActivities(acts: Activity[]): Promise<void> {
-  await db.activities.bulkPut(acts);
+  // Merge with stored records so a lighter re-import never erases FIT/GPX detail.
+  const existing = await db.activities.bulkGet(acts.map((a) => a.id));
+  await db.activities.bulkPut(acts.map((a, i) => mergeActivity(a, existing[i])));
 }
 
 function isValidActivity(a: unknown): a is Activity {

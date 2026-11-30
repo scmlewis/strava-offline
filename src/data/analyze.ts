@@ -93,14 +93,16 @@ export interface LoadPoint {
  * Exponentially-weighted CTL/ATL over a continuous daily series.
  * CTL/ATL time constants from config (default 42/7 days). Anchored to first day with data.
  */
-export function computeLoad(acts: Activity[], cfg: ZonesConfig): LoadPoint[] {
+export function computeLoad(acts: Activity[], cfg: ZonesConfig, asOf?: string): LoadPoint[] {
   const daily = dailyTSS(acts, cfg);
   if (daily.length === 0) return [];
   const sorted = daily.sort((a, b) => (a.date < b.date ? -1 : 1));
 
-  // build continuous day range
+  // build continuous day range; extend to `asOf` (e.g. today) so rest days decay CTL/ATL
   const start = new Date(sorted[0].date + 'T00:00:00').getTime();
-  const end = new Date(sorted[sorted.length - 1].date + 'T00:00:00').getTime();
+  const lastDay = sorted[sorted.length - 1].date;
+  const endDay = asOf && asOf > lastDay ? asOf : lastDay;
+  const end = new Date(endDay + 'T00:00:00').getTime();
   const dayMs = 86400000;
   const tssByDay = new Map(sorted.map((d) => [d.date, d.tss]));
   const days: string[] = [];

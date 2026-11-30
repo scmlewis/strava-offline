@@ -135,6 +135,8 @@ function savePrefs() {
 }
 
 import { icon } from './icons';
+import { renderBanner } from './ui/banner.ts';
+import { todayLocal } from './utils';
 
 function matches(acts: Activity[]): Activity[] {
   const pre = matchesFilters(acts, filters);
@@ -160,8 +162,29 @@ function isEasy(a: Activity): boolean {
 
 function refresh() {
   setCtx(cfg, units, goals, prefs);
-  renderDashboard(dashboard, matches(allActs), ctx);
+  const matched = matches(allActs);
+  renderBannerFor(matched.length);
+  renderDashboard(dashboard, matched, ctx);
   updateMeter();
+}
+
+// Banner sits above the dashboard; created once, re-rendered on every refresh.
+let bannerEl: HTMLElement | null = null;
+function renderBannerFor(matchedCount: number) {
+  if (!bannerEl) {
+    bannerEl = document.createElement('div');
+    bannerEl.id = 'data-banner';
+    dashboard.parentElement!.insertBefore(bannerEl, dashboard);
+  }
+  const newestDate = allActs.reduce<string | null>(
+    (max, a) => (a.date && (!max || a.date > max) ? a.date : max),
+    null,
+  );
+  renderBanner(
+    bannerEl,
+    { totalCount: allActs.length, matchedCount, newestDate, today: todayLocal() },
+    resetFilters,
+  );
 }
 
 function updateMeter() {

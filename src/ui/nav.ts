@@ -23,16 +23,68 @@ const NAV_LABEL_KEYS: Record<TabId, string> = {
   log: 'nav_log',
 };
 
+/**
+ * Phone bottom bar shows these four; the rest move into the "More" sheet on
+ * narrow screens (CSS in responsive.css). The desktop sidebar always lists all.
+ * The More sheet never repeats a primary tab (review item U27).
+ */
+const PRIMARY: TabId[] = ['overview', 'heatmap', 'load', 'log'];
+
+let outsideClickBound = false;
+
+function closeSheet(nav: HTMLElement): void {
+  const sheet = nav.querySelector<HTMLElement>('.nav-sheet');
+  const more = nav.querySelector<HTMLButtonElement>('.nav-more');
+  if (sheet) sheet.hidden = true;
+  if (more) more.setAttribute('aria-expanded', 'false');
+}
+
 export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) => void): void {
-  nav.innerHTML = TABS.map(
-    (id) =>
-      `<button class="nav-tab${active === id ? ' active' : ''}" data-tab="${id}" data-testid="nav-tab-${id}"${active === id ? ' aria-current="page"' : ''}>
+  // Static icon markup and i18n labels only; no user-provided text reaches innerHTML here.
+  const tabButton = (id: TabId, extraClass: string) =>
+    `<button type="button" class="${extraClass}${active === id ? ' active' : ''}" data-tab="${id}" data-testid="nav-tab-${id}"${active === id ? ' aria-current="page"' : ''}>
       <span class="nav-ico">${icon(NAV_ICONS[id], 20)}</span><span class="nav-lbl">${t(NAV_LABEL_KEYS[id])}</span>
-    </button>`,
-  ).join('');
-  nav.querySelectorAll<HTMLButtonElement>('.nav-tab').forEach((b) => {
+    </button>`;
+
+  const secondary = TABS.filter((id) => !PRIMARY.includes(id));
+  const moreActive = secondary.includes(active);
+
+  nav.innerHTML =
+    TABS.filter((id) => PRIMARY.includes(id))
+      .map((id) => tabButton(id, 'nav-tab'))
+      .join('') +
+    `<button type="button" class="nav-more${moreActive ? ' active' : ''}" data-testid="nav-more" aria-haspopup="true" aria-expanded="false">
+      <span class="nav-ico">${icon('more', 20)}</span><span class="nav-lbl">More</span>
+    </button>` +
+    `<div class="nav-sheet" data-testid="nav-sheet" hidden>${secondary
+      .map((id) => tabButton(id, 'nav-tab nav-sheet-item'))
+      .join('')}</div>`;
+
+  nav.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
     b.addEventListener('click', () => {
+      closeSheet(nav);
       onSelect(b.dataset.tab as TabId);
     });
   });
+
+  const more = nav.querySelector<HTMLButtonElement>('.nav-more');
+  const sheet = nav.querySelector<HTMLElement>('.nav-sheet');
+  more?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = sheet?.hidden ?? false;
+    if (sheet) sheet.hidden = !opening;
+    more.setAttribute('aria-expanded', String(opening));
+  });
+
+  if (!outsideClickBound) {
+    outsideClickBound = true;
+    document.addEventListener('click', (e) => {
+      const target = e.target as Element | null;
+      const navEl = document.getElementById('nav');
+      if (navEl && target && !target.closest?.('#nav .nav-sheet, #nav .nav-more')) {
+        closeSheet(navEl);
+      }
+    });
+  }
 }
+

@@ -92,7 +92,7 @@ export function renderToolbar(toolbar: HTMLElement, deps: ToolbarRenderDeps): vo
       <button id="btn-goals" data-testid="btn-goals" type="button" class="ico-btn" title="${t('goals')}">${icon('target')}</button>
       <span class="tb-sep"></span>
       <button id="btn-diag" data-testid="btn-diag" type="button" class="ico-btn" title="${t('diagnostics')}">${icon('list')}</button>
-      <button id="btn-theme" data-testid="btn-theme" type="button" class="ico-btn" title="${t(`theme_${theme}`)}">${icon('contrast')}</button>
+      <button id="btn-theme" data-testid="btn-theme" type="button" class="ico-btn" title="Theme: ${t(`theme_${theme}`)} (click to change)" aria-label="Theme: ${t(`theme_${theme}`)} (click to change)">${icon('contrast')}</button>
       <button id="btn-about" data-testid="btn-about" type="button" class="ico-btn" title="${t('about')}">${icon('info')}</button>
     </div>`;
 }

@@ -189,3 +189,55 @@
     white-space: normal;
   }
 }
+
+/* Phone bottom bar: 4 primary tabs + More sheet (Tier 1). Desktop keeps the sidebar. */
+@media (max-width: 899px) {
+  .nav-tab.nav-primary,
+  .nav-tab:not(.nav-primary) { flex: 1; }
+  .nav-secondary { display: none; }
+  .nav-more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 4px;
+    font-size: 0.62rem;
+    border: 0;
+    border-radius: var(--shape-full);
+    background: transparent;
+    color: inherit;
+    flex: 1;
+    min-height: 48px;
+    cursor: pointer;
+  }
+  .nav-more.active { background: var(--primary-container, rgba(127,127,127,0.18)); }
+  .nav-sheet {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 8px);
+    display: grid;
+    gap: 4px;
+    min-width: 200px;
+    padding: 8px;
+    border-radius: var(--shape-md, 12px);
+    background: var(--surface-container-high, var(--surface));
+    box-shadow: var(--elevation-2);
+  }
+  .nav-sheet[hidden] { display: none; }
+  .nav-sheet-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--shape-sm, 8px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .nav-sheet-item { flex-direction: row; }
+  .nav-sheet-item.active { background: var(--primary-container, rgba(127,127,127,0.18)); }
+}

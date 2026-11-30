@@ -66,7 +66,7 @@ export interface DashCtx {
   page: number;
 }
 
-import { esc, toLocalDate } from '../utils';
+import { esc, toLocalDate, todayLocal } from '../utils';
 import { card } from '../ui/cards.ts';
 import { destroyHeatmap, renderHeatmapTab } from '../ui/heatmap-view.ts';
 import { coachNote } from './coach.ts';
@@ -236,7 +236,7 @@ function renderOverview(acts: Activity[]): HTMLElement {
 function renderCards(acts: Activity[]): HTMLElement {
   const s = computeSummary(acts);
   const easy = computeEasy(acts, currentCfg, goals.easyZones);
-  const load = computeLoad(acts, currentCfg);
+  const load = computeLoad(acts, currentCfg, todayLocal());
   const tsb = load.length ? load[load.length - 1].tsb : 0;
   const ctl = load.length ? load[load.length - 1].ctl : 0;
   const cards = [
@@ -414,7 +414,7 @@ function renderWeekly(acts: Activity[]): HTMLElement {
 }
 
 function renderLoad(acts: Activity[]): HTMLElement | null {
-  const load = computeLoad(acts, currentCfg);
+  const load = computeLoad(acts, currentCfg, todayLocal());
   if (load.length < 2) return null;
   const xs = load.map((l) => new Date(l.date + 'T00:00:00Z').getTime());
   const ctl = load.map((l) => +l.ctl.toFixed(1));

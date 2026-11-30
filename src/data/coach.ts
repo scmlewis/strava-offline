@@ -10,6 +10,7 @@ import {
   type StreakResult,
 } from './analyze';
 import type { Activity, Goals, Units, ZonesConfig } from './types';
+import { todayLocal } from '../utils';
 
 export interface CoachNote {
   week: number;
@@ -235,7 +236,7 @@ export function coachNote(
   goals: Goals,
   units: Units,
 ): CoachOutput {
-  const load = computeLoad(acts, cfg);
+  const load = computeLoad(acts, cfg, todayLocal());
   const weekly = computeWeeklyVolume(acts);
   const easy = computeEasy(acts, cfg, goals.easyZones);
   const streak = computeStreaks(acts);
