@@ -140,8 +140,17 @@ const PR_DISTANCES: Array<{ km: number; label: string }> = [
 ];
 
 /**
- * Best effort per standard distance. Picks runs whose distance is within +8% of
- * the target and minimizes moving time. Falls back to closest-but-short if none match.
+ * Tolerance around each standard distance for a run to count as an effort at
+ * that distance. Kept tight (±3%) because the raw moving time of a run that is
+ * 8% longer or shorter is NOT the time for the target distance; the old ±8%
+ * window let a 5.4 km run stand in as a "5K" time. Change here to widen/narrow.
+ */
+export const PR_DISTANCE_TOLERANCE = 0.03;
+
+/**
+ * Best effort per standard distance. Picks runs whose distance is within
+ * ±PR_DISTANCE_TOLERANCE of the target and minimizes moving time. Falls back to
+ * the longest shorter run as a reference (with no best time or date) if none match.
  */
 export function computePRs(acts: Activity[]): PR[] {
   const runs = acts.filter(
@@ -158,7 +167,7 @@ export function computePRs(acts: Activity[]): PR[] {
     for (const a of runs) {
       const d = a.distanceKm!;
       const sec = a.movingTimeMin! * 60;
-      if (Math.abs(d - km) / km <= 0.08) {
+      if (Math.abs(d - km) / km <= PR_DISTANCE_TOLERANCE) {
         if (!best || sec < best.sec) best = { sec, id: a.id, date: a.date, d };
       } else if (d < km) {
         // keep the longest shorter run as a reference (closest to target)
@@ -169,7 +178,9 @@ export function computePRs(acts: Activity[]): PR[] {
       return { distanceKm: km, label, bestSec: best.sec, activityId: best.id, date: best.date };
     }
     if (fallback) {
-      return { distanceKm: km, label, bestSec: null, activityId: fallback.id, date: fallback.date };
+      // No qualifying effort: keep the reference run but do NOT carry its date,
+      // otherwise the PR table shows a date next to an empty best time.
+      return { distanceKm: km, label, bestSec: null, activityId: fallback.id, date: null };
     }
     return { distanceKm: km, label, bestSec: null, activityId: null, date: null };
   });

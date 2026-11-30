@@ -199,7 +199,7 @@ function honesty(inp: CoachInputs): CoachEmpty | null {
   if (inp.weekly.length < 3) {
     return {
       empty:
-        "Not enough history to read yet. Two weeks isn't a pattern yet — keep logging and I'll find the signal.",
+        `Not enough history to read yet — only ${inp.weekly.length} week(s) in the current view. Widen the date range or filters to see a trend.`,
     };
   }
   const hasDist = inp.weekly.some((w) => w.distanceKm > 0);

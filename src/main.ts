@@ -469,7 +469,7 @@ function onDiagnostics() {
     runActivitiesWithDistance: runsWithDist.length,
     sampleRow,
     firstRuns,
-    note: 'If activitiesWithDistance is 0 but your CSV has Distance values, the parser is not reading the Distance column. Paste this JSON back to Hermie.',
+    note: 'If activitiesWithDistance is 0 but your CSV has Distance values, the Distance column is not being parsed. Check the CSV header row.',
   };
   const blob = new Blob([JSON.stringify(diag, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -519,7 +519,12 @@ function onRestore() {
       const bundle = JSON.parse(await f.text());
       const n = await importBackup(bundle);
       allActs = await loadActivities();
+      // importBackup writes settings to localStorage; reload every in-memory copy
+      // so the restored goals/units/prefs take effect without a page reload.
       cfg = loadZones();
+      goals = loadGoals();
+      units = loadUnits();
+      prefs = loadPrefs();
       buildToolbar();
       refresh();
       showToast(t('restore_done', { n }), 'success');
