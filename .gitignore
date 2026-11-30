@@ -9,3 +9,6 @@ dbg.ts
 test-results/
 playwright-report/
 .superpowers/brainstorm/
+
+# personal Strava exports (never commit)
+test/*.zip

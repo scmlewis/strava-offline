@@ -37,7 +37,7 @@ Strava → Settings → Export data → you get a zip containing `activities.csv
 Edit `DEFAULT_ZONES` in `src/data/zones.ts`, or use the in-app Zone settings panel.
 
 ## Deploy to GitHub Pages (PWA install needs HTTPS)
-This repo deploys automatically via GitHub Actions (see `.github/workflows/deploy.yml`): every push to `main` builds and publishes to GitHub Pages.
+This repo has **no GitHub Actions workflow**: the GitHub Actions workflow was removed in commit `79d349b`, and the live site is served from the `gh-pages` branch. `deploy.sh` still refers to a `deploy.yml` workflow and is out of date.
 
 Live site: `https://scmlewis.github.io/strava-offline/`
 
