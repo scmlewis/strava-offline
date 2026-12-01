@@ -16,8 +16,8 @@
     />
     <meta property="og:type" content="website" />
     <title>Strava Offline Analyzer</title>
-    <script type="module" crossorigin src="./assets/index-ZCshrqUt.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-w14qGMH6.css">
+    <script type="module" crossorigin src="./assets/index-BFfzHRfm.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BaWcA4-Q.css">
   <link rel="manifest" href="./manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="./registerSW.js"></script></head>
   <body>
     <a href="#dashboard" class="skip-link">Skip to content</a>
@@ -39,10 +39,12 @@
           <h1 id="app-title">Strava <span class="middot">·</span> Offline Analyzer</h1>
         </div>
         <p class="sub" id="app-sub">Local-first PWA · your data stays on your device</p>
-        <details class="menu" id="topbar-menu" data-testid="topbar-menu">
-          <summary class="menu-summary" data-testid="topbar-menu-toggle">Menu</summary>
-          <div class="menu-body" id="topbar-actions" data-testid="topbar-actions"></div>
-        </details>
+        <div class="topbar-menu" id="topbar-menu" data-testid="topbar-menu" data-open="false">
+          <button type="button" class="menu-toggle" id="topbar-menu-toggle" data-testid="topbar-menu-toggle" aria-expanded="false" aria-controls="topbar-actions">
+            <span>Menu</span><span class="menu-caret" aria-hidden="true"></span>
+          </button>
+          <div class="menu-panel" id="topbar-actions" data-testid="topbar-actions" data-open="false" role="region" aria-label="Actions"></div>
+        </div>
       </header>
 
       <section id="dropzone" class="dropzone" data-testid="dropzone">
