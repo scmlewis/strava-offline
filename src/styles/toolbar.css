@@ -94,9 +94,6 @@
   border-top: 1px dashed var(--outline);
   padding-top: 12px;
 }
-.tb-row.tb-actions {
-  gap: 6px;
-}
 .tb-ico {
   display: inline-flex;
   align-items: center;
@@ -139,24 +136,12 @@
 .ico-btn:active {
   transform: scale(0.92);
 }
-.tb-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--outline);
-}
 .tb-sep {
   width: 1px;
   height: 20px;
   background: var(--outline-strong);
   margin: 0 2px;
   flex: none;
-}
-.tb-actions .ico-btn {
-  width: 40px;
-  height: 40px;
 }
 .act-reset {
   display: inline-flex;

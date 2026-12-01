@@ -11,7 +11,6 @@ export interface ToolbarRenderDeps {
   filters: Filters;
   units: Units;
   prefs: Preferences;
-  theme: string;
   activeCount: number;
   collapsed: boolean;
 }
@@ -21,7 +20,7 @@ export interface ToolbarRenderDeps {
 // are preserved so existing handlers and E2E selectors keep working. Each
 // control additionally carries a `data-testid` alias mirroring its id.
 export function renderToolbar(toolbar: HTMLElement, deps: ToolbarRenderDeps): void {
-  const { acts, matched, filters, units, prefs, theme, activeCount, collapsed } = deps;
+  const { acts, matched, filters, units, prefs, activeCount, collapsed } = deps;
   const types = [...new Set(acts.map((a) => a.type).filter(Boolean))];
   const meterText = formatStorageMeter(matched.length, null, computeTypeBreakdown(matched));
   toolbar.innerHTML = `
@@ -80,19 +79,5 @@ export function renderToolbar(toolbar: HTMLElement, deps: ToolbarRenderDeps): vo
       <button id="btn-reset" data-testid="btn-reset" type="button" class="act-reset"${activeCount ? '' : ' disabled'}>${icon('refresh')} ${t('reset')} (${activeCount})</button>
     </div>
     </div>
-    <div class="tb-actions">
-      <button id="btn-backup" data-testid="btn-backup" type="button" class="ico-btn" title="${t('backup')}">${icon('download')}</button>
-      <button id="btn-restore" data-testid="btn-restore" type="button" class="ico-btn" title="${t('restore')}">${icon('upload')}</button>
-      <span class="tb-sep"></span>
-      <button id="btn-export-filtered" data-testid="btn-export-filtered" type="button" class="ico-btn" title="${t('export_filtered')}" ${matched.length ? '' : ' disabled'}>${icon('download')}</button>
-      <button id="btn-bulk-del" data-testid="btn-bulk-del" type="button" class="act-reset"${matched.length && matched.length < acts.length ? '' : ' disabled'}>${icon('trash')} ${t('bulk_delete')} (${matched.length})</button>
-      <button id="btn-clear" data-testid="btn-clear" type="button" class="ico-btn" title="${t('clear_data')}">${icon('trash')}</button>
-      <span class="tb-sep"></span>
-      <button id="btn-zones" data-testid="btn-zones" type="button" class="ico-btn" title="${t('zones')}">${icon('heart')}</button>
-      <button id="btn-goals" data-testid="btn-goals" type="button" class="ico-btn" title="${t('goals')}">${icon('target')}</button>
-      <span class="tb-sep"></span>
-      <button id="btn-diag" data-testid="btn-diag" type="button" class="ico-btn" title="${t('diagnostics')}">${icon('list')}</button>
-      <button id="btn-theme" data-testid="btn-theme" type="button" class="ico-btn" title="Theme: ${t(`theme_${theme}`)} (click to change)" aria-label="Theme: ${t(`theme_${theme}`)} (click to change)">${icon('contrast')}</button>
-      <button id="btn-about" data-testid="btn-about" type="button" class="ico-btn" title="${t('about')}">${icon('info')}</button>
-    </div>`;
+`;
 }

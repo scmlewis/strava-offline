@@ -24,6 +24,7 @@ import { matchesFilters, countActiveFilters, DEFAULT_FILTERS, type Filters } fro
 import { parseHash, toHash, TABS } from './ui/router.ts';
 import { buildNav as buildNavView } from './ui/nav.ts';
 import { renderToolbar } from './ui/toolbar.ts';
+import { renderMenuPanel, initMenu } from './ui/menu.ts';
 import {
   applyShellI18n,
   setDropzoneCompact,
@@ -249,18 +250,12 @@ function buildToolbar() {
     filters,
     units,
     prefs,
-    theme,
     activeCount,
     collapsed,
   });
-  // Topbar overflow: the action buttons keep their ids (handlers + tests depend
-  // on them) but live in the topbar menu instead of the toolbar.
-  const menuSlot = document.getElementById('topbar-actions');
-  const actions = toolbar.querySelector('.tb-actions');
-  if (menuSlot && actions) {
-    menuSlot.innerHTML = '';
-    menuSlot.appendChild(actions);
-  }
+  // Topbar menu: rendered from source on every build (ids unchanged, so handlers hold).
+  const menuPanel = document.getElementById('topbar-actions');
+  if (menuPanel) renderMenuPanel(menuPanel, { theme, matchedCount: matched.length, allCount: allActs.length });
 
   updateMeter();
 
@@ -769,3 +764,4 @@ loadActivities().then((acts) => {
   }
 });
 buildNav();
+initMenu();

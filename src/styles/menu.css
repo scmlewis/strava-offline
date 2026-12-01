@@ -1,0 +1,158 @@
+/* Topbar menu (src/ui/menu.ts). Desktop: inline disclosure that animates its height.
+   Phone (<900px): bottom sheet over a backdrop, sharing the look of the nav "More" sheet. */
+
+.topbar-menu {
+  position: relative;
+  margin-top: 10px;
+  align-self: flex-start;
+  width: 100%;
+}
+
+.menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--shape-full);
+  border: 1px solid var(--outline-strong);
+  background: var(--surface-container);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+.menu-toggle:hover { background: var(--state-hover, var(--surface-container-high)); }
+.menu-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.menu-caret {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  transition: transform 180ms ease;
+}
+.topbar-menu[data-open="true"] .menu-caret { transform: rotate(180deg); }
+
+/* Phone-only backdrop; hidden on desktop. */
+.menu-backdrop { display: none; }
+
+/* Desktop: the panel expands in place. Animating grid-template-rows animates the height. */
+.menu-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  margin-top: 0;
+  transition: grid-template-rows 200ms ease, opacity 160ms ease, visibility 0s linear 200ms, margin-top 200ms ease;
+}
+.menu-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+  margin-top: 10px;
+  transition: grid-template-rows 200ms ease, opacity 160ms ease, visibility 0s, margin-top 200ms ease;
+}
+.menu-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0;
+}
+.menu-panel[data-open="true"] .menu-panel-inner { padding: 14px; border: 1px solid var(--outline); border-radius: var(--shape-md, 12px); background: var(--surface-container); }
+
+.menu-group-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.menu-group-items { display: grid; gap: 4px; }
+.menu-group-danger .menu-group-title { color: var(--danger); }
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--shape-sm, 8px);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.menu-item:hover:not(:disabled) { background: var(--state-hover, var(--surface-container-high)); }
+.menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.menu-item:disabled { opacity: 0.4; cursor: default; }
+.menu-item-ico { display: inline-flex; flex: none; color: var(--muted); }
+.menu-item-danger { color: var(--danger); }
+.menu-item-danger .menu-item-ico { color: var(--danger); }
+
+/* Phone: a bottom sheet. The panel leaves the header flow and slides up. */
+@media (max-width: 899px) {
+  .menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 220ms ease, visibility 0s linear 220ms;
+  }
+  .menu-backdrop[data-open="true"] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 220ms ease, visibility 0s;
+  }
+  .menu-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 61;
+    max-height: 72vh;
+    overflow-y: auto;
+    display: block;
+    transform: translateY(100%);
+    visibility: hidden;
+    opacity: 1;
+    border-radius: var(--shape-xl, 20px) var(--shape-xl, 20px) 0 0;
+    background: var(--surface-container-high, var(--surface));
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+    transition: transform 220ms ease, visibility 0s linear 220ms;
+  }
+  .menu-panel[data-open="true"] {
+    transform: translateY(0);
+    visibility: visible;
+    margin-top: 0;
+    transition: transform 220ms ease, visibility 0s;
+  }
+  .menu-panel-inner {
+    display: block;
+    overflow: visible;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .menu-panel[data-open="true"] .menu-panel-inner { border: 0; border-radius: 0; background: transparent; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .menu-group { margin-bottom: 14px; }
+  .menu-group-items { grid-template-columns: 1fr; }
+  .menu-item { min-height: 48px; font-size: 15px; }
+  .menu-group-title { margin-bottom: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-toggle, .menu-caret, .menu-item, .menu-panel, .menu-backdrop {
+    transition: none !important;
+  }
+}
