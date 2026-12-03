@@ -21,6 +21,15 @@ import {
   secondsInZone,
   histogramSeconds,
 } from './analyze';
+import { esc, toLocalDate, todayLocal } from '../utils';
+import { card, heroCard } from '../ui/cards.ts';
+import { chartLegendHtml, tooltipPlugin, type TooltipPluginOpts } from '../ui/chart-tooltip.ts';
+import { coachNote } from './coach.ts';
+
+type HeatmapModule = typeof import('../ui/heatmap-view.ts');
+
+let heatmapMod: HeatmapModule | null = null;
+let renderSeq = 0;
 
 let plots: uPlot[] = [];
 let currentCfg: ZonesConfig = loadZones();
@@ -43,18 +52,19 @@ const chartRO = new ResizeObserver((entries) => {
     if (w > 0 && w !== plot.width) plot.setSize({ width: w, height: plot.height });
   }
 });
+
 function makeChart(host: HTMLElement, opts: uPlot.Options, data: uPlot.AlignedData): uPlot {
   const plot = new uPlot(opts, data, host);
   (plot as unknown as { _host?: HTMLElement })._host = host;
   chartRO.observe(host);
   plots.push(plot);
-  // initial correct width once laid out
   requestAnimationFrame(() => {
     const w = Math.max(220, Math.floor(host.clientWidth));
     if (w > 0 && w !== plot.width) plot.setSize({ width: w, height: plot.height });
   });
   return plot;
 }
+
 const ZONE_COLORS = ['#7a8299', '#34d399', '#fbbf24', '#fb923c', '#f87171'];
 export type TabId = 'overview' | 'heatmap' | 'volume' | 'load' | 'zones' | 'perf' | 'log';
 
@@ -66,12 +76,13 @@ export interface DashCtx {
   page: number;
 }
 
-import { esc, toLocalDate, todayLocal } from '../utils';
-import { card } from '../ui/cards.ts';
-import { destroyHeatmap, renderHeatmapTab } from '../ui/heatmap-view.ts';
-import { coachNote } from './coach.ts';
+// ---- Theme-aware CSS token helper ----
+function cssVar(name: string, fallback: string): string {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return v || fallback;
+}
 
-// ---- unit-aware formatters ----
+// ---- Unit-aware formatters ----
 const KM_PER_MI = 1.60934;
 function toDist(km: number | null): number | null {
   if (km == null) return null;
@@ -84,11 +95,16 @@ function fmtDistance(km: number | null): string {
   return `${v.toFixed(1)}${unit}`;
 }
 function fmtPaceMin(sec: number | null): string {
-  if (sec == null) return '—';
+  if (sec == null || !Number.isFinite(sec)) return '—';
   const s = units.pace === 'min/mi' ? sec * KM_PER_MI : sec;
   const m = Math.floor(s / 60);
   const r = Math.round(s % 60);
+  if (r === 60) return `${m + 1}:00`;
   return `${m}:${r.toString().padStart(2, '0')}`;
+}
+function fmtPaceMinFloat(minPerKm: number): string {
+  const minPerUnit = units.pace === 'min/mi' ? minPerKm * KM_PER_MI : minPerKm;
+  return `${fmtPaceMin(minPerUnit * 60)} ${units.pace}`;
 }
 function fmtHours(h: number): string {
   const totalMin = Math.round(h * 60);
@@ -99,7 +115,6 @@ function fmtHours(h: number): string {
   const totalDays = Math.floor(totalH / 24);
   const days = totalDays % 7;
   const weeks = Math.floor(totalDays / 7);
-  // Show the two largest non-zero units (e.g. "3d 4h", "1w 2d", "5h 30m").
   const parts: string[] = [];
   if (weeks) parts.push(`${weeks}w`);
   if (days) parts.push(`${days}d`);
@@ -115,34 +130,42 @@ function fmtElev(m: number | null): string {
 function fmtTSS(tss: number | null): string {
   return tss == null ? '—' : tss.toFixed(0);
 }
+function fmtIsoWeek(tsMs: number): string {
+  const d = new Date(tsMs);
+  const onejan = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((d.getTime() - onejan.getTime()) / 86400000 + onejan.getUTCDay() + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+function fmtShortDate(tsMs: number): string {
+  const d = new Date(tsMs);
+  return d.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
-// ---- shared building blocks ----
+// ---- Shared building blocks ----
 
-function plotOpts(series: uPlot.Series[], height = 220, yValues?: number[]): uPlot.Options {
-  // auto y-range with padding so lines never clip the plot edges.
-  // Floor at 0 for non-negative metrics (volume/load) and enforce a minimum
-  // span so sparse / all-zero data doesn't collapse to a distorted tiny axis.
+function plotOpts(
+  series: uPlot.Series[],
+  height = 220,
+  yValues?: number[],
+  tooltip?: TooltipPluginOpts,
+): uPlot.Options {
   let yScale: uPlot.Scale | undefined;
   if (yValues && yValues.length) {
     const lo = Math.min(...yValues);
     const hi = Math.max(...yValues);
-    const dataLo = Math.min(0, lo); // never a negative floor for distance/load
-    const dataHi = hi <= 0 ? Math.max(hi, 10) : hi; // all-zero case → show 0–10
+    const dataLo = Math.min(0, lo);
+    const dataHi = hi <= 0 ? Math.max(hi, 10) : hi;
     const span = dataHi - dataLo;
     const pad = span * 0.08 || Math.max(2, dataHi * 0.1);
-    const minSpan = Math.max(10, dataHi * 0.25); // keep axis readable when flat
+    const minSpan = Math.max(10, dataHi * 0.25);
     let top = dataHi + pad;
     if (top - dataLo < minSpan) top = dataLo + minSpan;
     yScale = { range: [Math.floor(dataLo), Math.ceil(top)] };
   }
-  const root = document.documentElement;
-  const themeAttr = root.getAttribute('data-theme');
-  const isLight =
-    themeAttr === 'light' ||
-    (themeAttr !== 'dark' && window.matchMedia?.('(prefers-color-scheme: light)').matches);
-  const grid = isLight ? 'rgba(28,27,31,0.08)' : 'rgba(255,255,255,0.06)';
-  const tick = isLight ? 'rgba(28,27,31,0.14)' : 'rgba(255,255,255,0.08)';
-  const axis = isLight ? '#74777f' : '#9aa0c0';
+  const grid = cssVar('--chart-grid', 'rgba(226,234,248,0.06)');
+  const tick = cssVar('--chart-tick', 'rgba(226,234,248,0.1)');
+  const axis = cssVar('--chart-axis', '#7d8ba1');
+
   return {
     width: 320,
     height,
@@ -163,17 +186,31 @@ function plotOpts(series: uPlot.Series[], height = 220, yValues?: number[]): uPl
     legend: { show: false },
     cursor: {
       drag: { x: false, y: false },
-      focus: { prox: 20 },
+      focus: { prox: 24 },
     },
+    plugins: tooltip ? [tooltipPlugin(tooltip)] : [],
   };
 }
 
-function section(title: string): HTMLElement {
+function section(title: string, rightHtml = ''): HTMLElement {
   const el = document.createElement('div');
   el.className = 'chart-wrap';
-  const h = document.createElement('h3');
-  h.textContent = title;
-  el.appendChild(h);
+  if (rightHtml) {
+    const head = document.createElement('div');
+    head.className = 'chart-head';
+    head.innerHTML = `<h3>${esc(title)}</h3>${rightHtml}`;
+    el.appendChild(head);
+  } else {
+    const h = document.createElement('h3');
+    h.textContent = title;
+    el.appendChild(h);
+  }
+  return el;
+}
+
+function emptyChartBox(title: string, message: string): HTMLElement {
+  const el = section(title);
+  el.innerHTML += `<div class="chart-empty">${icon('activity', 22)}<span>${esc(message)}</span></div>`;
   return el;
 }
 
@@ -185,21 +222,36 @@ function wrapPair(a: HTMLElement | null, b: HTMLElement | null): HTMLElement {
   return wrap;
 }
 
-// ---- per-tab renderers ----
+// ---- Per-tab renderers ----
+
 function renderCoachNote(acts: Activity[]): HTMLElement {
   const el = document.createElement('div');
   el.className = 'chart-wrap coach-note';
   const out = coachNote(acts, currentCfg, goals, units);
+  const load = computeLoad(acts, currentCfg, todayLocal());
+  const tsb = load.length ? load[load.length - 1].tsb : null;
+
+  let badgeHtml = '';
+  if (tsb != null) {
+    const formLabel =
+      tsb > 5 ? t('form_fresh') : tsb < -10 ? t('form_fatigued') : t('form_optimal');
+    const tone = tsb < -10 ? 'danger' : tsb > 5 ? 'ok' : 'neutral';
+    badgeHtml = `<span class="kpi-badge kpi-badge-${tone}">${esc(formLabel)} · TSB ${tsb.toFixed(0)}</span>`;
+  }
+
   if ('empty' in out) {
-    el.innerHTML = `<p class="coach-kicker">COACH'S NOTE</p>
+    el.innerHTML = `<div class="coach-note-head"><p class="coach-kicker">COACH'S NOTE</p></div>
       <h3 class="coach-headline">Too early to read.</h3>
       <p class="coach-body">${esc(out.empty)}</p>`;
     return el;
   }
-  el.innerHTML = `<p class="coach-kicker">WEEK ${out.week} · COACH'S NOTE</p>
+  el.innerHTML = `<div class="coach-note-head">
+      <p class="coach-kicker">WEEK ${out.week} · COACH'S NOTE</p>
+      ${badgeHtml}
+    </div>
     <h3 class="coach-headline">${esc(out.headline)}</h3>
     <p class="coach-body">${esc(out.body)}</p>
-    ${out.focus ? `<p class="coach-focus">Focus: ${esc(out.focus)}</p>` : ''}
+    ${out.focus ? `<p class="coach-focus">${icon('target', 14)} Focus: ${esc(out.focus)}</p>` : ''}
     ${out.secondary ? `<p class="coach-secondary">${esc(out.secondary)}</p>` : ''}`;
   return el;
 }
@@ -210,44 +262,124 @@ function renderOverview(acts: Activity[]): HTMLElement {
   frag.appendChild(renderCoachNote(acts));
   frag.appendChild(renderCards(acts));
   frag.appendChild(renderHeatmap(acts));
-  frag.appendChild(renderStreakBar(acts));
 
-  // goals progress
-  if (goals.weeklyKm != null) {
+  // Pair Streaks + Weekly Goal side-by-side
+  const metaRow = document.createElement('div');
+  metaRow.className = 'overview-meta-row';
+  metaRow.appendChild(renderStreakBar(acts));
+  metaRow.appendChild(renderGoalCard(acts));
+  frag.appendChild(metaRow);
+
+  frag.appendChild(wrapPair(renderWeekly(acts), renderLoad(acts)));
+  return frag;
+}
+
+function renderGoalCard(acts: Activity[]): HTMLElement {
+  const goalBox = document.createElement('div');
+  goalBox.className = 'chart-wrap goal-box';
+  const editBtn = `<button type="button" class="chart-action-btn" data-open-goals>${icon('target', 13)} ${goals.weeklyKm != null ? 'Edit goal' : 'Set goal'}</button>`;
+
+  if (goals.weeklyKm == null) {
+    goalBox.innerHTML = `<div class="chart-head"><h3>${t('weekly_goal')}</h3>${editBtn}</div>
+      <p class="goal-meta">Set a weekly distance target to track your current-week completion right here.</p>
+      <div class="goal-track"><div class="goal-fill" style="width:0%"></div></div>`;
+  } else {
     const vol = computeWeeklyVolume(acts);
     const last = vol[vol.length - 1];
     const lastWeekKm = last ? last.distanceKm : 0;
     const pct = Math.min(100, (lastWeekKm / goals.weeklyKm) * 100);
-    const goalBox = document.createElement('div');
-    goalBox.className = 'chart-wrap goal-box';
-    goalBox.innerHTML = `<h3>${t('weekly_goal')}</h3>
+    const targetDisp = toDist(goals.weeklyKm) ?? goals.weeklyKm;
+    const curDisp = toDist(lastWeekKm) ?? 0;
+    const unit = units.dist;
+    goalBox.innerHTML = `<div class="chart-head"><h3>${t('weekly_goal')}</h3>${editBtn}</div>
       <div class="goal-row">
         <span>${t('weekly_distance')}</span>
-        <span class="goal-num">${lastWeekKm.toFixed(1)} / ${goals.weeklyKm} km</span>
+        <span class="goal-num">${curDisp.toFixed(1)} / ${targetDisp.toFixed(0)} ${unit}</span>
       </div>
-      <div class="goal-track"><div class="goal-fill" style="width:${pct.toFixed(0)}%"></div></div>`;
-    frag.appendChild(goalBox);
+      <div class="goal-track"><div class="goal-fill" style="width:${pct.toFixed(0)}%"></div></div>
+      <p class="goal-meta">${pct >= 100 ? 'Weekly target reached.' : `${pct.toFixed(0)}% of weekly target (${Math.max(0, targetDisp - curDisp).toFixed(1)} ${unit} remaining)`}</p>`;
   }
 
-  frag.appendChild(wrapPair(renderWeekly(acts), renderLoad(acts)));
-  return frag;
+  goalBox.querySelector('[data-open-goals]')?.addEventListener('click', () => {
+    goalBox.dispatchEvent(new CustomEvent('opengoals', { bubbles: true }));
+  });
+  return goalBox;
 }
 
 function renderCards(acts: Activity[]): HTMLElement {
   const s = computeSummary(acts);
   const easy = computeEasy(acts, currentCfg, goals.easyZones);
   const load = computeLoad(acts, currentCfg, todayLocal());
-  const tsb = load.length ? load[load.length - 1].tsb : 0;
+  const tsb = load.length ? load[load.length - 1].tsb : null;
   const ctl = load.length ? load[load.length - 1].ctl : 0;
-  const cards = [
-    card(t('card_activities'), String(s.count), undefined, '#34d399'),
-    card(
-      t('card_total_dist'),
-      fmtDistance(s.totalDistanceKm),
-      s.avgDistanceKm ? `${t('card_avg')} ${fmtDistance(s.avgDistanceKm)}` : '',
-      '#34d399',
-    ),
-    card(t('card_moving_time'), fmtHours(s.totalMovingHours), undefined, undefined, true),
+  const emerald = cssVar('--chart-ctl', '#34d399');
+  const warn = cssVar('--warn', '#fbbf24');
+  const danger = cssVar('--danger', '#f87171');
+
+  const primaryCards: string[] = [
+    heroCard({
+      label: t('card_total_dist'),
+      value: fmtDistance(s.totalDistanceKm),
+      sub: s.avgDistanceKm ? `${t('card_avg')} ${fmtDistance(s.avgDistanceKm)} / activity` : undefined,
+      accent: emerald,
+    }),
+  ];
+
+  if (tsb != null) {
+    const formLabel =
+      tsb > 5 ? t('form_fresh') : tsb < -10 ? t('form_fatigued') : t('form_optimal');
+    const tone = tsb < -10 ? 'danger' : tsb > 5 ? 'ok' : 'neutral';
+    primaryCards.push(
+      heroCard({
+        label: t('card_form'),
+        value: tsb > 0 ? `+${tsb.toFixed(0)}` : tsb.toFixed(0),
+        sub: `${t('card_ctl')} ${ctl.toFixed(0)} · Fitness index`,
+        accent: tsb < -10 ? danger : emerald,
+        badge: { text: formLabel, tone },
+      }),
+    );
+  } else {
+    primaryCards.push(
+      heroCard({
+        label: t('card_form'),
+        value: '—',
+        sub: 'Needs HR or distance data',
+      }),
+    );
+  }
+
+  if (easy.pct != null) {
+    const ok = easy.pct >= goals.easyPct * 0.9;
+    primaryCards.push(
+      heroCard({
+        label: t('card_easy_pct'),
+        value: `${easy.pct.toFixed(0)}%`,
+        sub: `Target ${goals.easyPct}% · ${easy.basis === 'histogram' ? t('basis_histogram') : t('basis_avg')}`,
+        accent: ok ? emerald : warn,
+        badge: { text: ok ? t('goal_met') : t('goal_unmet'), tone: ok ? 'ok' : 'warn' },
+        progressPct: easy.pct,
+      }),
+    );
+  } else {
+    primaryCards.push(
+      heroCard({
+        label: t('card_easy_pct'),
+        value: '—',
+        sub: 'Import activities with HR',
+      }),
+    );
+  }
+
+  primaryCards.push(
+    heroCard({
+      label: t('card_moving_time'),
+      value: fmtHours(s.totalMovingHours),
+      sub: `${s.count} logged ${s.count === 1 ? 'session' : 'sessions'}`,
+    }),
+  );
+
+  const secondaryCards: string[] = [
+    card(t('card_activities'), String(s.count), undefined, emerald, true),
     card(
       t('card_total_elev'),
       s.totalElevM ? fmtElev(s.totalElevM) : '—',
@@ -256,49 +388,29 @@ function renderCards(acts: Activity[]): HTMLElement {
       true,
     ),
   ];
-  if (easy.pct != null) {
-    const ok = easy.pct >= goals.easyPct * 0.9;
-    const accent = ok ? '#34d399' : '#fbbf24';
-    cards.push(
-      card(
-        t('card_easy_pct'),
-        `${easy.pct.toFixed(0)}%`,
-        `${ok ? t('goal_met') : t('goal_unmet') + ' ' + goals.easyPct + '%'} · ${easy.basis === 'histogram' ? t('basis_histogram') : t('basis_avg')}`,
-        accent,
-      ),
-    );
-  }
-  if (load.length) {
-    const formLabel =
-      tsb > 5 ? t('form_fresh') : tsb < -10 ? t('form_fatigued') : t('form_optimal');
-    // Semantic only: red when fatigued, emerald otherwise. No decorative purple.
-    const accent = tsb < -10 ? '#f87171' : '#34d399';
-    cards.push(
-      card(
-        t('card_form'),
-        tsb.toFixed(0),
-        `${t('card_ctl')} ${ctl.toFixed(0)} · ${formLabel}`,
-        accent,
-      ),
-    );
-  }
+
   if (s.firstDate && s.lastDate) {
     const fmtShort = (d: string) => {
       const dt = new Date(d + 'T00:00:00');
       return `${dt.toLocaleString('en', { month: 'short' })} ${dt.getFullYear()}`;
     };
-    cards.push(
+    secondaryCards.push(
       card(
         t('card_date_range'),
         `${fmtShort(s.firstDate)} → ${fmtShort(s.lastDate)}`,
         undefined,
         undefined,
+        true,
       ),
     );
   }
+
   const wrap = document.createElement('div');
-  wrap.className = 'cards';
-  wrap.innerHTML = cards.join('');
+  wrap.className = 'stack';
+  wrap.innerHTML = `
+    <div class="kpi-primary-grid">${primaryCards.join('')}</div>
+    <div class="kpi-secondary-grid">${secondaryCards.join('')}</div>
+  `;
   return wrap;
 }
 
@@ -317,7 +429,6 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
   const cellCount = firstDow + totalDays;
   const weekCols = Math.ceil(cellCount / 7);
 
-  // Quantile-based levels so skewed distance distributions still show contrast.
   const kms = daily.map((d) => d.distanceKm).sort((a, b) => a - b);
   const q = (p: number) => kms[Math.min(kms.length - 1, Math.floor(p * kms.length))] || 0;
   const thresholds = [q(0.5), q(0.8), q(0.92), q(0.98)];
@@ -332,25 +443,25 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
 
   const grid = document.createElement('div');
   grid.className = 'heatmap';
-  const days: HTMLElement[] = [];
   for (let i = 0; i < firstDow; i++) {
     const c = document.createElement('div');
     c.className = 'hm-cell empty';
-    days.push(c);
+    grid.appendChild(c);
   }
-  for (let t = start.getTime(); t <= end.getTime(); t += 86400000) {
-    const key = toLocalDate(t);
+  for (let ms = start.getTime(); ms <= end.getTime(); ms += 86400000) {
+    const key = toLocalDate(ms);
     const km = map.get(key) || 0;
     const lvl = levelFor(km);
     const c = document.createElement('div');
     c.className = `hm-cell lvl-${lvl}`;
-    c.title = `${key} · ${km.toFixed(1)} km`;
-    days.push(c);
+    const distLabel = km > 0 ? fmtDistance(km) : 'Rest day';
+    c.dataset.info = `${key} · ${distLabel}`;
+    c.title = `${key} · ${distLabel}`;
+    grid.appendChild(c);
   }
-  days.forEach((c) => grid.appendChild(c));
 
-  // Month axis via absolute px offset (column width 15px + 3px gap = 18px stride)
-  const STRIDE = 18;
+  // Month axis (14px cell + 3px gap = 17px stride)
+  const STRIDE = 17;
   const months: Array<{ left: number; label: string }> = [];
   let lastMonth = -1;
   for (let w = 0; w < weekCols; w++) {
@@ -361,7 +472,7 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
     if (m !== lastMonth) {
       months.push({
         left: w * STRIDE,
-        label: `${dt.getFullYear()} ${dt.toLocaleString('en', { month: 'short' })}`,
+        label: `${dt.toLocaleString('en', { month: 'short' })} ${String(dt.getFullYear()).slice(2)}`,
       });
       lastMonth = m;
     }
@@ -373,54 +484,102 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
     .map((m) => `<span class="hm-month" style="left:${m.left}px">${m.label}</span>`)
     .join('');
 
+  const weekdays = document.createElement('div');
+  weekdays.className = 'hm-weekdays';
+  weekdays.setAttribute('aria-hidden', 'true');
+  const labels =
+    prefs.weekStart === 'mon'
+      ? ['Mon', '', 'Wed', '', 'Fri', '', '']
+      : ['', 'Mon', '', 'Wed', '', 'Fri', ''];
+  weekdays.innerHTML = labels.map((l) => `<span>${l}</span>`).join('');
+
   const wrap = document.createElement('div');
   wrap.className = 'hm-wrap';
   wrap.appendChild(axis);
   wrap.appendChild(grid);
-  el.appendChild(wrap);
-  el.innerHTML += `<div class="hm-legend">
+
+  const outer = document.createElement('div');
+  outer.className = 'hm-outer';
+  outer.appendChild(weekdays);
+  outer.appendChild(wrap);
+  el.appendChild(outer);
+
+  const footer = document.createElement('div');
+  footer.className = 'hm-footer';
+  footer.innerHTML = `
+    <span class="hm-hover-readout">Hover any day to inspect volume</span>
+    <div class="hm-legend">
       <span>${t('hm_less')}</span>
       <span class="hm-cell lvl-0"></span><span class="hm-cell lvl-1"></span><span class="hm-cell lvl-2"></span><span class="hm-cell lvl-3"></span><span class="hm-cell lvl-4"></span>
       <span>${t('hm_more')}</span>
       <span class="hm-info" title="${esc(t('hm_hint'))}">${icon('info', 14)}</span>
     </div>`;
+  el.appendChild(footer);
+
+  const readout = footer.querySelector<HTMLSpanElement>('.hm-hover-readout')!;
+  grid.addEventListener('mouseover', (e) => {
+    const cell = (e.target as HTMLElement).closest<HTMLElement>('.hm-cell[data-info]');
+    if (cell?.dataset.info) readout.textContent = cell.dataset.info;
+  });
+  grid.addEventListener('mouseleave', () => {
+    readout.textContent = 'Hover any day to inspect volume';
+  });
+
+  // Scroll to the most recent weeks by default
+  requestAnimationFrame(() => {
+    wrap.scrollLeft = wrap.scrollWidth;
+  });
+
   return el;
 }
 
 function renderWeekly(acts: Activity[]): HTMLElement {
   const vol = computeWeeklyVolume(acts);
+  const title = t('weekly_volume', { n: vol.length, unit: units.dist });
+  if (vol.length === 0) {
+    return emptyChartBox(title, 'Import activities with distance to see weekly volume.');
+  }
+  const color = cssVar('--chart-ctl', '#34d399');
   const xs = vol.map((w) => new Date(w.week + 'T00:00:00Z').getTime());
-  const ys = vol.map((w) => +w.distanceKm.toFixed(1));
-  const el = section(t('weekly_volume', { n: vol.length, unit: units.dist }));
+  const ys = vol.map((w) => +(toDist(w.distanceKm) ?? 0).toFixed(1));
+  const el = section(title, chartLegendHtml([{ label: `Distance (${units.dist})`, color }]));
   const host = document.createElement('div');
   el.appendChild(host);
   const opts = plotOpts(
-    [{}, { label: 'km', stroke: '#34d399', width: 2, fill: 'rgba(52,211,153,0.12)' }],
-    210,
+    [{}, { label: units.dist, stroke: color, width: 2.2, fill: 'rgba(52,211,153,0.13)' }],
+    220,
     ys,
+    {
+      formatX: fmtIsoWeek,
+      series: [{ label: 'Volume', color, format: (v) => `${v.toFixed(1)} ${units.dist}` }],
+    },
   );
-  // x-axis ticks show actual ISO week numbers
-  (opts.axes![0] as uPlot.Axis).values = (_u, ts) =>
-    ts.map((t) => {
-      const d = new Date(t);
-      const onejan = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-      const week = Math.ceil(
-        ((d.getTime() - onejan.getTime()) / 86400000 + onejan.getUTCDay() + 1) / 7,
-      );
-      return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
-    });
+  (opts.axes![0] as uPlot.Axis).values = (_u, ts) => ts.map(fmtIsoWeek);
   makeChart(host, opts, [xs, ys]);
   return el;
 }
 
-function renderLoad(acts: Activity[]): HTMLElement | null {
+function renderLoad(acts: Activity[]): HTMLElement {
   const load = computeLoad(acts, currentCfg, todayLocal());
-  if (load.length < 2) return null;
+  const title = t('training_load');
+  if (load.length < 2) {
+    return emptyChartBox(title, 'Needs at least 2 days of training data to plot CTL / ATL / TSB.');
+  }
+  const cCtl = cssVar('--chart-ctl', '#34d399');
+  const cAtl = cssVar('--chart-atl', '#fb923c');
+  const cTsb = cssVar('--chart-tsb', '#a78bfa');
   const xs = load.map((l) => new Date(l.date + 'T00:00:00Z').getTime());
   const ctl = load.map((l) => +l.ctl.toFixed(1));
   const atl = load.map((l) => +l.atl.toFixed(1));
   const tsb = load.map((l) => +l.tsb.toFixed(1));
-  const el = section(t('training_load'));
+  const el = section(
+    title,
+    chartLegendHtml([
+      { label: 'CTL (Fitness)', color: cCtl },
+      { label: 'ATL (Fatigue)', color: cAtl },
+      { label: 'TSB (Form)', color: cTsb },
+    ]),
+  );
   const host = document.createElement('div');
   el.appendChild(host);
   const allY = [...ctl, ...atl, ...tsb];
@@ -429,37 +588,58 @@ function renderLoad(acts: Activity[]): HTMLElement | null {
     plotOpts(
       [
         {},
-        { label: 'CTL', stroke: '#34d399', width: 2 },
-        { label: 'ATL', stroke: '#fb923c', width: 2 },
-        { label: 'TSB', stroke: '#a78bfa', width: 1.5, fill: 'rgba(167,139,250,0.15)' },
+        { label: 'CTL', stroke: cCtl, width: 2.2 },
+        { label: 'ATL', stroke: cAtl, width: 2 },
+        { label: 'TSB', stroke: cTsb, width: 1.6, fill: 'rgba(167,139,250,0.14)' },
       ],
       230,
       allY,
+      {
+        formatX: fmtShortDate,
+        series: [
+          { label: 'CTL', color: cCtl, format: (v) => v.toFixed(1) },
+          { label: 'ATL', color: cAtl, format: (v) => v.toFixed(1) },
+          { label: 'TSB', color: cTsb, format: (v) => (v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)) },
+        ],
+      },
     ),
     [xs, ctl, atl, tsb],
   );
   return el;
 }
 
-function renderPace(acts: Activity[]): HTMLElement | null {
+function renderPace(acts: Activity[]): HTMLElement {
   const pts = computePaceTrend(acts);
-  if (pts.length < 2) return null;
+  const title = t('pace_trend', { unit: units.pace });
+  if (pts.length < 2) {
+    return emptyChartBox(title, 'Needs at least 2 runs with distance and moving time to plot pace trend.');
+  }
+  const cPace = cssVar('--chart-pace', '#fbbf24');
   const xs = pts.map((p) => p.ts);
   const ys = pts.map((p) => +(p.paceMinPerKm ?? 0));
-  const el = section(t('pace_trend', { unit: units.pace }));
+  const el = section(title, chartLegendHtml([{ label: `Pace (${units.pace})`, color: cPace }]));
   const host = document.createElement('div');
   el.appendChild(host);
-  makeChart(
-    host,
-    plotOpts([{ label: 'date' }, { label: 'pace', stroke: '#fbbf24', width: 2 }], 210, ys),
-    [xs, ys],
+  const opts = plotOpts(
+    [{ label: 'date' }, { label: 'pace', stroke: cPace, width: 2.2 }],
+    230,
+    ys,
+    {
+      formatX: fmtShortDate,
+      series: [{ label: 'Pace', color: cPace, format: fmtPaceMinFloat }],
+    },
   );
+  (opts.axes![1] as uPlot.Axis).values = (_u, vals) =>
+    vals.map((v) => fmtPaceMin((units.pace === 'min/mi' ? v * KM_PER_MI : v) * 60));
+  makeChart(host, opts, [xs, ys]);
   return el;
 }
 
-function renderZones(acts: Activity[]): HTMLElement {
+function renderZonesTab(acts: Activity[]): HTMLElement {
   const dist = computeZoneDistribution(acts, currentCfg);
-  const el = section(dist.basis === 'histogram' ? t('zones_by_time') : t('zones_by_activity'));
+  const easy = computeEasy(acts, currentCfg, goals.easyZones);
+
+  const left = section(dist.basis === 'histogram' ? t('zones_by_time') : t('zones_by_activity'));
   const bar = document.createElement('div');
   bar.className = 'zone-bars';
   const items: Array<[number, number]> = [];
@@ -483,15 +663,51 @@ function renderZones(acts: Activity[]): HTMLElement {
       <span class="zone-pct">${pct.toFixed(0)}%</span>`;
     bar.appendChild(row);
   }
-  el.appendChild(bar);
-  return el;
+  left.appendChild(bar);
+
+  // Right summary & quick settings card
+  const right = document.createElement('div');
+  right.className = 'chart-wrap zones-summary';
+  const easyPctStr = easy.pct != null ? `${easy.pct.toFixed(0)}%` : '—';
+  const ok = easy.pct != null && easy.pct >= goals.easyPct * 0.9;
+  right.innerHTML = `
+    <div class="chart-head">
+      <h3>Polarized Balance</h3>
+      <button type="button" class="chart-action-btn" data-open-zones>${icon('sliders', 13)} Edit zones</button>
+    </div>
+    <div>
+      <div class="zones-big-stat">${easyPctStr}</div>
+      <p class="zones-summary-copy">
+        ${
+          easy.pct != null
+            ? `Time in Z1–Z${goals.easyZones} vs your <strong>${goals.easyPct}%</strong> easy target (${ok ? 'on track' : 'slightly intensity-heavy'}).`
+            : 'Import activities with heart rate to track your easy/hard training split.'
+        }
+      </p>
+    </div>
+    <div class="zones-config-list">
+      <div class="zones-config-item"><span class="zones-config-k">HRmax</span><span class="zones-config-v">${currentCfg.hrMax} bpm</span></div>
+      <div class="zones-config-item"><span class="zones-config-k">Resting HR</span><span class="zones-config-v">${currentCfg.restHr} bpm</span></div>
+      <div class="zones-config-item"><span class="zones-config-k">FTHR</span><span class="zones-config-v">${currentCfg.fthr ? `${currentCfg.fthr} bpm` : 'Auto'}</span></div>
+      <div class="zones-config-item"><span class="zones-config-k">Easy zones</span><span class="zones-config-v">Z1 – Z${goals.easyZones}</span></div>
+    </div>`;
+
+  right.querySelector('[data-open-zones]')?.addEventListener('click', () => {
+    right.dispatchEvent(new CustomEvent('openzones', { bubbles: true }));
+  });
+
+  const layout = document.createElement('div');
+  layout.className = 'zones-layout';
+  layout.appendChild(left);
+  layout.appendChild(right);
+  return layout;
 }
 
 function renderRoutes(acts: Activity[]): HTMLElement {
   const withRoute = acts.filter((a) => a.route && a.route.length > 1);
   const el = section(t('routes_shape', { n: withRoute.length }));
   if (withRoute.length === 0) {
-    el.innerHTML += `<p class="hint">${t('routes_hint')}</p>`;
+    el.innerHTML += `<div class="chart-empty">${icon('map', 22)}<span>${esc(t('routes_hint'))}</span></div>`;
     return el;
   }
   const grid = document.createElement('div');
@@ -501,7 +717,13 @@ function renderRoutes(acts: Activity[]): HTMLElement {
     const wrap = document.createElement('div');
     wrap.className = 'route-cell';
     wrap.dataset.actId = a.id;
-    wrap.innerHTML = `${svg}<div class="route-cap">${esc(a.date)}</div>`;
+    const pace =
+      a.distanceKm && a.movingTimeMin ? fmtPaceMin((a.movingTimeMin * 60) / a.distanceKm) : '';
+    wrap.innerHTML = `${svg}
+      <div class="route-meta">
+        <span class="route-name" title="${esc(a.name || a.type || '')}">${esc(a.name || a.type || 'Route')}</span>
+        <div class="route-cap"><span>${esc(a.date)}</span><span>${a.distanceKm ? fmtDistance(a.distanceKm) : pace}</span></div>
+      </div>`;
     wrap.addEventListener('click', () => openActivityDetail(a.id));
     grid.appendChild(wrap);
   });
@@ -515,11 +737,11 @@ function renderPRs(acts: Activity[]): HTMLElement {
   const rows = prs
     .map(
       (p) =>
-        `<tr><td>${esc(p.label)}</td><td>${p.bestSec != null ? fmtPaceMin(p.bestSec) : '—'}</td><td>${esc(p.date || '—')}</td></tr>`,
+        `<tr><td>${esc(p.label)}</td><td class="num">${p.bestSec != null ? fmtPaceMin(p.bestSec) : '—'}</td><td class="num">${esc(p.date || '—')}</td></tr>`,
     )
     .join('');
   el.innerHTML += `<div class="table-scroll"><table class="act-table">
-    <thead><tr><th>${t('col_distance')}</th><th>${t('col_best_time')}</th><th>${t('col_date')}</th></tr></thead>
+    <thead><tr><th>${t('col_distance')}</th><th class="num">${t('col_best_time')}</th><th class="num">${t('col_date')}</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
   return el;
 }
@@ -530,11 +752,11 @@ function renderRiegel(acts: Activity[]): HTMLElement {
   const rows = preds
     .map(
       (p) =>
-        `<tr><td>${esc(p.label)}</td><td>${p.predictedSec != null ? fmtPaceMin(p.predictedSec) : '—'}</td><td>${esc(p.anchorLabel || '—')}</td></tr>`,
+        `<tr><td>${esc(p.label)}</td><td class="num">${p.predictedSec != null ? fmtPaceMin(p.predictedSec) : '—'}</td><td>${esc(p.anchorLabel || '—')}</td></tr>`,
     )
     .join('');
   el.innerHTML += `<div class="table-scroll"><table class="act-table">
-    <thead><tr><th>${t('col_distance')}</th><th>${t('col_predicted')}</th><th>${t('col_anchor')}</th></tr></thead>
+    <thead><tr><th>${t('col_distance')}</th><th class="num">${t('col_predicted')}</th><th>${t('col_anchor')}</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
   return el;
 }
@@ -543,20 +765,24 @@ function renderVO2(acts: Activity[]): HTMLElement {
   const r = computeVO2max(acts);
   const el = section(t('vo2max'));
   if (r.vdot == null) {
-    el.innerHTML += `<p class="hint">${t('vo2need')}</p>`;
+    el.innerHTML += `<div class="chart-empty">${icon('star', 22)}<span>${esc(t('vo2need'))}</span></div>`;
     return el;
   }
-  const paceRows = r.pacesSecPerKm
+  const pills = r.pacesSecPerKm
     ? (['E', 'M', 'T', 'I', 'R'] as const)
-        .map((k) => `<tr><td>${k}</td><td>${fmtPaceMin(r.pacesSecPerKm![k])} /km</td></tr>`)
+        .map(
+          (k) =>
+            `<div class="vdot-pill"><span class="vdot-pill-k">${k}</span><span class="vdot-pill-v">${fmtPaceMin(r.pacesSecPerKm![k])}</span></div>`,
+        )
         .join('')
     : '';
   el.innerHTML += `
-    <div class="vdot-num">${r.vdot.toFixed(1)}</div>
+    <div class="vdot-hero">
+      <div class="vdot-num">${r.vdot.toFixed(1)}</div>
+      <span class="vdot-unit">VDOT · ${units.pace}</span>
+    </div>
     <p class="hint">${t('vo2anchor', { label: esc(r.anchorLabel ?? '—') })}</p>
-    <div class="table-scroll"><table class="act-table">
-      <thead><tr><th>${t('col_training_pace')}</th><th>${t('col_target_per_km')}</th></tr></thead>
-      <tbody>${paceRows}</tbody></table></div>
+    <div class="vdot-pills">${pills}</div>
     <p class="hint">${t('vdot_zones')}</p>`;
   return el;
 }
@@ -565,18 +791,18 @@ function renderClimb(acts: Activity[]): HTMLElement {
   const scores = computeClimbScore(acts);
   const el = section(t('climb_score', { n: scores.length }));
   if (scores.length === 0) {
-    el.innerHTML += `<p class="hint">${t('climb_need')}</p>`;
+    el.innerHTML += `<div class="chart-empty">${icon('mountain', 22)}<span>${esc(t('climb_need'))}</span></div>`;
     return el;
   }
   const rows = scores
     .slice(0, 12)
     .map(
       (s) =>
-        `<tr><td>${s.date}</td><td>${s.score}</td><td>${fmtElev(s.gainM)}</td><td>${(s.grad * 100).toFixed(1)}%</td></tr>`,
+        `<tr><td class="num">${s.date}</td><td class="num">${s.score}</td><td class="num">${fmtElev(s.gainM)}</td><td class="num">${(s.grad * 100).toFixed(1)}%</td></tr>`,
     )
     .join('');
   el.innerHTML += `<div class="table-scroll climb-scroll"><table class="act-table">
-    <thead><tr><th>${t('col_date')}</th><th>${t('col_score')}</th><th>${t('col_gain')}</th><th>${t('col_grade')}</th></tr></thead>
+    <thead><tr><th class="num">${t('col_date')}</th><th class="num">${t('col_score')}</th><th class="num">${t('col_gain')}</th><th class="num">${t('col_grade')}</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <p class="hint">${t('climb_formula')}</p>`;
   return el;
@@ -594,42 +820,54 @@ function renderStreakBar(acts: Activity[]): HTMLElement {
   return el;
 }
 
-function buildRouteSvg(route: [number, number][]): string {
+/**
+ * Geographic aspect-ratio preserving SVG route preview with cosine-latitude correction
+ * and start/end markers so tracks are never stretched or squashed.
+ */
+function buildRouteSvg(route: [number, number][], W = 140, H = 86): string {
   const lats = route.map((r) => r[0]);
   const lons = route.map((r) => r[1]);
   const minLat = Math.min(...lats);
   const maxLat = Math.max(...lats);
   const minLon = Math.min(...lons);
   const maxLon = Math.max(...lons);
-  const W = 100;
-  const H = 60;
-  const pad = 6;
-  const spanLat = maxLat - minLat || 1e-6;
-  const spanLon = maxLon - minLon || 1e-6;
-  const pts = route
-    .map(([lat, lon]) => {
-      const x = pad + ((lon - minLon) / spanLon) * (W - 2 * pad);
-      const y = pad + ((maxLat - lat) / spanLat) * (H - 2 * pad);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-  return `<svg viewBox="0 0 ${W} ${H}" class="route-svg" preserveAspectRatio="none">
-    <polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+  const midLatRad = (((minLat + maxLat) / 2) * Math.PI) / 180;
+  const cosLat = Math.max(0.2, Math.cos(midLatRad));
+
+  const pad = 9;
+  const spanY = maxLat - minLat || 1e-6;
+  const spanX = (maxLon - minLon) * cosLat || 1e-6;
+  const scale = Math.min((W - 2 * pad) / spanX, (H - 2 * pad) / spanY);
+  const offsetX = (W - spanX * scale) / 2;
+  const offsetY = (H - spanY * scale) / 2;
+
+  const projected = route.map(([lat, lon]) => {
+    const x = offsetX + (lon - minLon) * cosLat * scale;
+    const y = offsetY + (maxLat - lat) * scale;
+    return [x, y] as const;
+  });
+  const pts = projected.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const start = projected[0];
+  const end = projected[projected.length - 1];
+
+  return `<svg viewBox="0 0 ${W} ${H}" class="route-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${start[0].toFixed(1)}" cy="${start[1].toFixed(1)}" r="2.6" fill="#34d399"/>
+    <circle cx="${end[0].toFixed(1)}" cy="${end[1].toFixed(1)}" r="2.6" fill="#fbbf24"/>
   </svg>`;
 }
 
-// ---- Activity detail drawer ----
+// ---- Activity Detail Slide-Over Drawer ----
 export function openActivityDetail(id: string): void {
   const a = lastActs.find((x) => x.id === id);
   if (!a) return;
   const overlay = document.createElement('div');
-  overlay.className = 'overlay';
+  overlay.className = 'overlay drawer-overlay';
 
   const tss = activityTSS(a, currentCfg);
   const histTotal = a.hrHistogram ? histogramSeconds(a.hrHistogram) : 0;
   const hasHist = a.hrHistogram != null;
 
-  // HR-zone stacked bar (time-based when histogram present, else per-activity count)
   let zoneBar = `<p class="hint">${t('det_no_hr')}</p>`;
   if (hasHist) {
     const segs = [1, 2, 3, 4, 5]
@@ -655,12 +893,14 @@ export function openActivityDetail(id: string): void {
     zoneBar = `<p class="hint">${t('det_avg_hr_only', { hr: Math.round(a.avgHr), z: z ?? '—' })}</p>`;
   }
 
+  const paceStr =
+    a.distanceKm && a.movingTimeMin
+      ? `${fmtPaceMin((a.movingTimeMin * 60) / a.distanceKm)} ${units.pace}`
+      : '—';
+
   const stats: Array<[string, string]> = [
     [t('col_distance'), a.distanceKm != null ? fmtDistance(a.distanceKm) : '—'],
-    [
-      t('col_pace'),
-      a.distanceKm && a.movingTimeMin ? fmtPaceMin((a.movingTimeMin * 60) / a.distanceKm) : '—',
-    ],
+    [t('col_pace'), paceStr],
     [t('col_moving_time'), a.movingTimeMin != null ? fmtHours(a.movingTimeMin / 60) : '—'],
     [t('col_elevation_gain'), a.elevationGainM != null ? fmtElev(a.elevationGainM) : '—'],
     [t('col_avg_hr'), a.avgHr != null ? `${Math.round(a.avgHr)} bpm` : '—'],
@@ -677,20 +917,33 @@ export function openActivityDetail(id: string): void {
 
   const routeSvg =
     a.route && a.route.length > 1
-      ? `<div class="det-route">${buildRouteSvg(a.route)}</div>`
+      ? `<div class="det-route">${buildRouteSvg(a.route, 360, 200)}</div>`
       : `<p class="hint">${t('det_no_route')}</p>`;
 
+  const isRun = /run/i.test(a.type || '');
+
   overlay.innerHTML = `
-    <div class="modal detail">
-      <button class="modal-x" type="button" aria-label="${t('close')}">${icon('x', 16)}</button>
-      <h2>${esc(a.name || a.type || t('activity'))}</h2>
-      <p class="sub">${esc(a.date || '')} · ${esc(a.type || '')}</p>
-      <button class="act-reset" type="button" data-del-detail="${esc(a.id)}">${t('del_go')}</button>
-      <div class="det-stats">${statGrid}</div>
-      <h3 class="det-h">${t('det_hr_zones')}</h3>
-      ${zoneBar}
-      <h3 class="det-h">${t('det_route')}</h3>
-      ${routeSvg}
+    <div class="modal detail detail-drawer" role="dialog" aria-modal="true" aria-label="${esc(a.name || t('activity'))}">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <div class="drawer-meta-row">
+            <span class="type-chip${isRun ? ' type-chip-run' : ''}">${esc(a.type || 'Activity')}</span>
+            <span class="drawer-date">${esc(a.date || '')}</span>
+          </div>
+          <h2>${esc(a.name || a.type || t('activity'))}</h2>
+        </div>
+        <button class="modal-x" type="button" aria-label="${t('close')}">${icon('x', 16)}</button>
+      </div>
+      <div class="drawer-body">
+        <div class="det-stats">${statGrid}</div>
+        <h3 class="det-h">${t('det_hr_zones')}</h3>
+        ${zoneBar}
+        <h3 class="det-h">${t('det_route')}</h3>
+        ${routeSvg}
+      </div>
+      <div class="drawer-footer">
+        <button class="act-reset" type="button" data-del-detail="${esc(a.id)}">${icon('trash', 14)} ${t('del_activity')}</button>
+      </div>
     </div>`;
 
   const close = () => {
@@ -706,31 +959,38 @@ export function openActivityDetail(id: string): void {
   });
   overlay.querySelector<HTMLButtonElement>('.modal-x')!.addEventListener('click', close);
   overlay.querySelector<HTMLButtonElement>('[data-del-detail]')?.addEventListener('click', () => {
-    const id = (overlay.querySelector('[data-del-detail]') as HTMLElement).dataset.delDetail;
+    const actId = (overlay.querySelector('[data-del-detail]') as HTMLElement).dataset.delDetail;
     close();
     document
       .getElementById('dashboard')!
-      .dispatchEvent(new CustomEvent('delchange', { detail: { id }, bubbles: true }));
+      .dispatchEvent(new CustomEvent('delchange', { detail: { id: actId }, bubbles: true }));
   });
   document.body.appendChild(overlay);
+  overlay.querySelector<HTMLButtonElement>('.modal-x')?.focus();
 }
 
-// ---- Activity log (sortable) ----
-const COLS: Array<{ key: string; label: string }> = [
+// ---- Activity log (sortable, with Pace column & responsive mobile cards) ----
+const COLS: Array<{ key: string; label: string; numeric?: boolean }> = [
   { key: 'date', label: t('col_date') },
   { key: 'name', label: t('col_name') },
   { key: 'type', label: t('col_type') },
-  { key: 'distanceKm', label: t('col_distance') },
-  { key: 'movingTimeMin', label: t('col_moving') },
-  { key: 'avgHr', label: t('col_avg_hr') },
-  { key: 'tss', label: t('col_tss') },
+  { key: 'distanceKm', label: t('col_distance'), numeric: true },
+  { key: 'pace', label: t('col_pace'), numeric: true },
+  { key: 'movingTimeMin', label: t('col_moving'), numeric: true },
+  { key: 'avgHr', label: t('col_avg_hr'), numeric: true },
+  { key: 'tss', label: t('col_tss'), numeric: true },
 ];
+
 function sortVal(a: Activity, key: string): number | string {
   if (key === 'tss') return activityTSS(a, currentCfg) ?? -1;
+  if (key === 'pace') {
+    return a.distanceKm && a.movingTimeMin ? (a.movingTimeMin * 60) / a.distanceKm : 999999;
+  }
   const v = (a as unknown as Record<string, unknown>)[key];
   if (typeof v === 'number') return v;
   return (v as string) ?? '';
 }
+
 function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
   const PAGE = 50;
   const totalPages = Math.max(1, Math.ceil(acts.length / PAGE));
@@ -748,25 +1008,29 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
   });
   const head = COLS.map((c) => {
     const arrow = ctx.sortKey === c.key ? (ctx.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
-    return `<th data-key="${c.key}" class="sortable">${c.label}${arrow}</th>`;
+    return `<th data-key="${c.key}" class="sortable${c.numeric ? ' num' : ''}">${c.label}${arrow}</th>`;
   }).join('');
   const pageActs = sorted.slice(ctx.page * PAGE, ctx.page * PAGE + PAGE);
   const rows = pageActs
     .map((a) => {
       const tss = activityTSS(a, currentCfg);
+      const paceSec = a.distanceKm && a.movingTimeMin ? (a.movingTimeMin * 60) / a.distanceKm : null;
+      const isRun = /run/i.test(a.type || '');
       return `<tr data-act-id="${esc(a.id)}" class="act-row">
-        <td>${a.date}</td>
-        <td>${esc(a.name || '—')}</td>
-        <td>${esc(a.type || '—')}</td>
-        <td>${fmtDistance(a.distanceKm)}</td>
-        <td>${a.movingTimeMin ? a.movingTimeMin.toFixed(0) + ' ' + t('unit_min') : '—'}</td>
-        <td>${a.avgHr != null ? a.avgHr.toFixed(0) : '—'}</td>
-        <td>${fmtTSS(tss)}</td>
-        <td><button type="button" class="row-del" data-del-id="${esc(a.id)}" title="${t('del_activity')}" aria-label="${t('del_activity')}">×</button></td>
+        <td class="col-date num">${a.date}</td>
+        <td class="col-name">${esc(a.name || '—')}</td>
+        <td class="col-type"><span class="type-chip${isRun ? ' type-chip-run' : ''}">${esc(a.type || '—')}</span></td>
+        <td class="col-metric num" data-label="Dist">${fmtDistance(a.distanceKm)}</td>
+        <td class="col-metric num" data-label="Pace">${paceSec != null ? fmtPaceMin(paceSec) : '—'}</td>
+        <td class="col-metric num" data-label="Time">${a.movingTimeMin ? a.movingTimeMin.toFixed(0) + ' ' + t('unit_min') : '—'}</td>
+        <td class="col-metric num" data-label="HR">${a.avgHr != null ? a.avgHr.toFixed(0) : '—'}</td>
+        <td class="col-metric num" data-label="TSS">${fmtTSS(tss)}</td>
+        <td class="col-actions"><button type="button" class="row-del" data-del-id="${esc(a.id)}" title="${t('del_activity')}" aria-label="${t('del_activity')}">×</button></td>
       </tr>`;
     })
     .join('');
-  el.innerHTML += `<div class="table-scroll"><table class="act-table">
+
+  el.innerHTML += `<div class="table-scroll"><table class="act-table act-log-table">
     <thead><tr>${head}<th aria-hidden="true"></th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <div class="pager">
@@ -776,6 +1040,7 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
       <label class="pg-jump">${t('jump_to')} <input id="pg-input" type="number" min="1" max="${totalPages}" value="${ctx.page + 1}" /> ${t('page_noun')}</label>
       <button type="button" data-pg="jump">${t('jump')}</button>
     </div>`;
+
   el.querySelectorAll<HTMLTableCellElement>('th.sortable').forEach((th) => {
     th.addEventListener('click', () => {
       const key = th.dataset.key!;
@@ -785,8 +1050,7 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
         ctx.sortDir = key === 'date' || key === 'name' || key === 'type' ? 'asc' : 'desc';
       }
       ctx.page = 0;
-      const evt = new CustomEvent('ctxchange');
-      el.dispatchEvent(evt);
+      el.dispatchEvent(new CustomEvent('ctxchange'));
     });
   });
   el.querySelectorAll<HTMLButtonElement>('.pager button').forEach((b) => {
@@ -799,21 +1063,20 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
         const v = input ? Math.min(totalPages, Math.max(1, Number(input.value) || 1)) : 1;
         ctx.page = v - 1;
       }
-      const evt = new CustomEvent('ctxchange');
-      el.dispatchEvent(evt);
+      el.dispatchEvent(new CustomEvent('ctxchange'));
     });
   });
   el.querySelectorAll<HTMLTableRowElement>('tr.act-row').forEach((tr) => {
     tr.addEventListener('click', () => {
-      const id = tr.dataset.actId;
-      if (id) openActivityDetail(id);
+      const actId = tr.dataset.actId;
+      if (actId) openActivityDetail(actId);
     });
   });
   el.querySelectorAll<HTMLButtonElement>('.row-del').forEach((btn) => {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      const id = btn.dataset.delId;
-      if (id) el.dispatchEvent(new CustomEvent('delchange', { detail: { id }, bubbles: true }));
+      const actId = btn.dataset.delId;
+      if (actId) el.dispatchEvent(new CustomEvent('delchange', { detail: { id: actId }, bubbles: true }));
     });
   });
   return el;
@@ -823,14 +1086,29 @@ function renderTab(tab: TabId, acts: Activity[], ctx: DashCtx): HTMLElement {
   switch (tab) {
     case 'overview':
       return renderOverview(acts);
-    case 'heatmap':
-      return renderHeatmapTab(acts);
+    case 'heatmap': {
+      if (heatmapMod) return heatmapMod.renderHeatmapTab(acts);
+      const placeholder = document.createElement('div');
+      placeholder.className = 'chart-wrap chart-empty';
+      placeholder.innerHTML = `${icon('map', 22)}<span>Loading map…</span>`;
+      const seq = renderSeq;
+      import('../ui/heatmap-view.ts').then((mod) => {
+        heatmapMod = mod;
+        if (seq !== renderSeq) return;
+        const parent = placeholder.parentElement;
+        if (!parent) return;
+        const view = mod.renderHeatmapTab(acts);
+        view.classList.add('enter', 'enter-active');
+        parent.replaceChild(view, placeholder);
+      });
+      return placeholder;
+    }
     case 'volume':
       return wrapPair(renderWeekly(acts), renderRoutes(acts));
     case 'load':
       return wrapPair(renderLoad(acts), renderPace(acts));
     case 'zones':
-      return wrapPair(renderZones(acts), null);
+      return renderZonesTab(acts);
     case 'perf': {
       const frag = document.createElement('div');
       frag.className = 'stack';
@@ -844,24 +1122,23 @@ function renderTab(tab: TabId, acts: Activity[], ctx: DashCtx): HTMLElement {
 }
 
 export function renderDashboard(root: HTMLElement, acts: Activity[], ctx: DashCtx): void {
+  renderSeq++;
   plots.forEach((p) => {
     const host = (p as unknown as { _host?: HTMLElement })._host;
     if (host) chartRO.unobserve(host);
     p.destroy();
   });
   plots = [];
-  destroyHeatmap();
+  heatmapMod?.destroyHeatmap();
   root.innerHTML = '';
   root.hidden = false;
   lastActs = acts;
 
   const content = renderTab(ctx.tab, acts, ctx);
   content.classList.add('enter');
-  // re-trigger transition
   requestAnimationFrame(() => content.classList.add('enter-active'));
   root.appendChild(content);
 
-  // sort changes bubble up to caller via event
   content.addEventListener('ctxchange', () => {
     const cb = (root as unknown as { __onCtx?: () => void }).__onCtx;
     cb?.();

@@ -15,19 +15,24 @@ import {
   formatStorageMeter,
 } from './data/db';
 import { renderDashboard, setCtx, onCtxChange, type TabId, type DashCtx } from './data/dashboard';
+import { generateDemoActivities } from './data/demo';
 import { loadZones, saveZones, DEFAULT_ZONES, type ZonesConfig } from './data/zones';
 import type { Activity, Units, Goals, Preferences } from './data/types';
 import { computeEasy } from './data/analyze';
 import { t } from './i18n';
+import { icon } from './icons';
 import { showToast } from './toast';
 import { matchesFilters, countActiveFilters, DEFAULT_FILTERS, type Filters } from './ui/store.ts';
 import { parseHash, toHash, TABS } from './ui/router.ts';
 import { buildNav as buildNavView } from './ui/nav.ts';
 import { renderToolbar } from './ui/toolbar.ts';
 import { renderMenuPanel, initMenu } from './ui/menu.ts';
+import { renderBanner } from './ui/banner.ts';
+import { todayLocal } from './utils';
 import {
   applyShellI18n,
   setDropzoneCompact,
+  setAppHasData,
   setStatus,
   showProgress,
   hideProgress,
@@ -40,17 +45,26 @@ import {
   openDeleteConfirm,
   openAbout,
   openShortcutsOverlay,
+  openConfirmDialog,
 } from './ui/modals.ts';
 
 const dropzone = document.getElementById('dropzone') as HTMLDivElement;
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
 const pickBtn = document.getElementById('pick-btn') as HTMLButtonElement;
+const demoBtn = document.getElementById('demo-btn') as HTMLButtonElement | null;
+const demoBannerEl = document.getElementById('demo-banner') as HTMLDivElement | null;
 const statusEl = document.getElementById('status') as HTMLDivElement;
 const dashboard = document.getElementById('dashboard') as HTMLElement;
 const nav = document.getElementById('nav') as HTMLElement;
 const toolbar = document.getElementById('toolbar') as HTMLElement;
 
+const topbarImportBtn = document.getElementById('topbar-import') as HTMLButtonElement | null;
+const topbarUnitBtn = document.getElementById('topbar-unit') as HTMLButtonElement | null;
+const topbarThemeBtn = document.getElementById('topbar-theme') as HTMLButtonElement | null;
+const topbarShortcutsBtn = document.getElementById('topbar-shortcuts') as HTMLButtonElement | null;
+
 let allActs: Activity[] = [];
+let demoMode = false;
 let cfg: ZonesConfig = loadZones();
 let units: Units = loadUnits();
 let goals: Goals = loadGoals();
@@ -67,10 +81,27 @@ function loadTheme(): 'dark' | 'light' | 'system' {
   return 'system';
 }
 
-function saveTheme(t: 'dark' | 'light' | 'system') {
-  theme = t;
-  localStorage.setItem('theme', t);
+function saveTheme(nextTheme: 'dark' | 'light' | 'system') {
+  theme = nextTheme;
+  localStorage.setItem('theme', nextTheme);
   applyTheme();
+  if (allActs.length) {
+    buildToolbar();
+    refresh();
+  }
+}
+
+function updateTopbarThemeIcon() {
+  if (!topbarThemeBtn) return;
+  const ico = theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'contrast';
+  topbarThemeBtn.innerHTML = icon(ico, 16);
+  topbarThemeBtn.title = `Theme: ${t(`theme_${theme}`)} (click to switch)`;
+  topbarThemeBtn.setAttribute('aria-label', `Theme: ${t(`theme_${theme}`)}`);
+}
+
+function updateTopbarUnitLabel() {
+  if (!topbarUnitBtn) return;
+  topbarUnitBtn.textContent = units.dist;
 }
 
 function applyTheme() {
@@ -79,6 +110,14 @@ function applyTheme() {
   } else {
     document.documentElement.setAttribute('data-theme', theme);
   }
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    const isLight =
+      theme === 'light' ||
+      (theme === 'system' && window.matchMedia?.('(prefers-color-scheme: light)').matches);
+    meta.content = isLight ? '#f4f6f9' : '#090c10';
+  }
+  updateTopbarThemeIcon();
 }
 
 applyTheme();
@@ -105,6 +144,7 @@ function loadUnits(): Units {
 }
 function saveUnits() {
   localStorage.setItem('unitPref', JSON.stringify(units));
+  updateTopbarUnitLabel();
 }
 function loadGoals(): Goals {
   try {
@@ -135,15 +175,12 @@ function savePrefs() {
   localStorage.setItem('prefs', JSON.stringify(prefs));
 }
 
-import { icon } from './icons';
-import { renderBanner } from './ui/banner.ts';
-import { todayLocal } from './utils';
+updateTopbarUnitLabel();
 
 function matches(acts: Activity[]): Activity[] {
   const pre = matchesFilters(acts, filters);
-  // `intensity` stays HR-histogram-based here (store.ts does NOT evaluate it).
   if (!filters.intensity) return pre;
-  const easySet = new Set<string>(); // activity ids classified easy (per current zones)
+  const easySet = new Set<string>();
   for (const a of acts) {
     if (isEasy(a)) easySet.add(a.id);
   }
@@ -155,21 +192,78 @@ function matches(acts: Activity[]): Activity[] {
   });
 }
 
-// per-activity easy classification: histogram-based if available, else avg HR proxy
 function isEasy(a: Activity): boolean {
   const easy = computeEasy([a], cfg, goals.easyZones);
   return easy.basis === 'histogram' ? easy.easyCount > 0 : false;
 }
 
+function renderDemoBanner() {
+  if (!demoBannerEl) return;
+  if (!demoMode) {
+    demoBannerEl.hidden = true;
+    demoBannerEl.innerHTML = '';
+    return;
+  }
+  demoBannerEl.hidden = false;
+  demoBannerEl.innerHTML = `
+    <span class="demo-banner-copy">
+      ${icon('sparkles', 16)}
+      <span><strong>Sample dataset</strong> — 12 weeks of demo runs &amp; rides (not saved locally).</span>
+    </span>
+    <span class="demo-banner-actions">
+      <button type="button" class="demo-banner-btn demo-banner-btn-primary" id="demo-import-btn">Import your export</button>
+      <button type="button" class="demo-banner-btn" id="demo-exit-btn">Exit sample</button>
+    </span>`;
+  document.getElementById('demo-import-btn')?.addEventListener('click', () => fileInput.click());
+  document.getElementById('demo-exit-btn')?.addEventListener('click', exitDemoMode);
+}
+
+function enterDemoMode() {
+  demoMode = true;
+  allActs = generateDemoActivities();
+  filters = { ...DEFAULT_FILTERS };
+  ctx.page = 0;
+  setAppHasData(true);
+  setDropzoneCompact(true);
+  renderDemoBanner();
+  buildToolbar();
+  refresh();
+  showToast(`Loaded ${allActs.length} sample activities`, 'info');
+}
+
+function exitDemoMode() {
+  demoMode = false;
+  allActs = [];
+  filters = { ...DEFAULT_FILTERS };
+  renderDemoBanner();
+  toolbar.hidden = true;
+  dashboard.hidden = true;
+  dashboard.innerHTML = '';
+  if (bannerEl) bannerEl.hidden = true;
+  setAppHasData(false);
+  setDropzoneCompact(false);
+}
+
 function refresh() {
   setCtx(cfg, units, goals, prefs);
+  const hasData = allActs.length > 0;
+  setAppHasData(hasData);
+  toolbar.hidden = !hasData;
+  renderDemoBanner();
+
+  if (!hasData) {
+    dashboard.hidden = true;
+    dashboard.innerHTML = '';
+    if (bannerEl) bannerEl.hidden = true;
+    return;
+  }
+
   const matched = matches(allActs);
   renderBannerFor(matched.length);
   renderDashboard(dashboard, matched, ctx);
   updateMeter();
 }
 
-// Banner sits above the dashboard; created once, re-rendered on every refresh.
 let bannerEl: HTMLElement | null = null;
 function renderBannerFor(matchedCount: number) {
   if (!bannerEl) {
@@ -192,7 +286,7 @@ function updateMeter() {
   const matched = matches(allActs);
   const el = toolbar.querySelector('.tb-meter');
   if (el) el.textContent = formatStorageMeter(matched.length, null, computeTypeBreakdown(matched));
-  if (navigator.storage?.estimate) {
+  if (navigator.storage?.estimate && !demoMode) {
     navigator.storage
       .estimate()
       .then((est) => {
@@ -218,14 +312,12 @@ function buildNav() {
 }
 
 function selectTab(next: TabId): void {
-  // hashchange event drives the re-render; same-hash clicks re-render directly
-  // (setting an identical hash would not fire hashchange).
   if (window.location.hash !== toHash(next)) {
     window.location.hash = toHash(next);
   } else {
     ctx.tab = next;
     buildNav();
-    refresh();
+    if (allActs.length) refresh();
   }
 }
 
@@ -234,15 +326,93 @@ function syncTabFromHash(): void {
   if (tab !== ctx.tab) {
     ctx.tab = tab;
     buildNav();
-    refresh();
+    if (allActs.length) refresh();
   }
 }
 window.addEventListener('hashchange', syncTabFromHash);
 
-// ---- toolbar (markup lives in ui/toolbar.ts; wiring below stays verbatim) ----
+// ---- filter clearing helper ----
+function clearSingleFilter(key: string) {
+  switch (key) {
+    case 'search':
+      filters.search = '';
+      ctx.search = '';
+      break;
+    case 'type':
+      filters.type = '';
+      break;
+    case 'range':
+      filters.range = 'all';
+      break;
+    case 'weekday':
+      filters.weekday = '';
+      break;
+    case 'intensity':
+      filters.intensity = '';
+      break;
+    case 'hasRoute':
+      filters.hasRoute = null;
+      break;
+    case 'minKm':
+      filters.minKm = 0;
+      break;
+    case 'maxKm':
+      filters.maxKm = 0;
+      break;
+    case 'minGain':
+      filters.minGain = 0;
+      break;
+    case 'minPace':
+      filters.minPace = 0;
+      break;
+    case 'maxPace':
+      filters.maxPace = 0;
+      break;
+    case 'from':
+      filters.from = '';
+      break;
+    case 'to':
+      filters.to = '';
+      break;
+  }
+  buildToolbar();
+  refresh();
+}
+
+// ---- modals helpers ----
+function openZones() {
+  openZoneSettings(
+    cfg,
+    (c) => {
+      cfg = c;
+      saveZones(cfg);
+      setCtx(cfg, units, goals, prefs);
+      refresh();
+      showToast(t('zones_saved'), 'success');
+    },
+    () => {
+      cfg = JSON.parse(JSON.stringify(DEFAULT_ZONES));
+      saveZones(cfg);
+      refresh();
+      showToast(t('zones_reset_done'), 'success');
+    },
+  );
+}
+
+function openGoals() {
+  openGoalsDialog(goals, (g) => {
+    goals = g;
+    saveGoals();
+    refresh();
+    showToast(t('goals_saved'), 'success');
+  });
+}
+
+// ---- toolbar ----
 function buildToolbar() {
   const activeCount = countActiveFilters(filters);
-  const collapsed = localStorage.getItem('filterCollapsed') === '1';
+  // Default advanced filter drawer to collapsed unless explicitly expanded
+  const collapsed = localStorage.getItem('filterCollapsed') !== '0';
   const matched = matches(allActs);
   renderToolbar(toolbar, {
     acts: allActs,
@@ -253,11 +423,17 @@ function buildToolbar() {
     activeCount,
     collapsed,
   });
-  // Topbar menu: rendered from source on every build (ids unchanged, so handlers hold).
   const menuPanel = document.getElementById('topbar-actions');
-  if (menuPanel) renderMenuPanel(menuPanel, { theme, matchedCount: matched.length, allCount: allActs.length });
+  if (menuPanel) {
+    renderMenuPanel(menuPanel, {
+      theme,
+      matchedCount: matched.length,
+      allCount: allActs.length,
+    });
+  }
 
   updateMeter();
+  updateTopbarUnitLabel();
 
   const bind = (id: string, fn: (v: string) => void) => {
     const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
@@ -281,52 +457,83 @@ function buildToolbar() {
       refresh();
     }, 180);
   });
+
+  // Segmented time range pills
+  toolbar.querySelectorAll<HTMLButtonElement>('.tb-range-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.range || 'all';
+      filters.range = val;
+      buildToolbar();
+      refresh();
+    });
+  });
+
+  // Removable active filter chips
+  toolbar.querySelectorAll<HTMLButtonElement>('[data-clear-filter]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const key = chip.dataset.clearFilter;
+      if (key) clearSingleFilter(key);
+    });
+  });
+
   bind('t-type', (v) => {
     filters.type = v;
+    buildToolbar();
     refresh();
   });
   bind('t-range', (v) => {
     filters.range = v;
+    buildToolbar();
     refresh();
   });
   bind('t-weekday', (v) => {
     filters.weekday = v;
+    buildToolbar();
     refresh();
   });
   bind('t-intensity', (v) => {
     filters.intensity = v;
+    buildToolbar();
     refresh();
   });
   bind('t-route', (v) => {
     filters.hasRoute = v === '' ? null : v === 'yes';
+    buildToolbar();
     refresh();
   });
   bind('t-minkm', (v) => {
     filters.minKm = Number(v) || 0;
+    buildToolbar();
     refresh();
   });
   bind('t-maxkm', (v) => {
     filters.maxKm = Number(v) || 0;
+    buildToolbar();
     refresh();
   });
   bind('t-mingain', (v) => {
     filters.minGain = Number(v) || 0;
+    buildToolbar();
     refresh();
   });
   bind('t-minpace', (v) => {
     filters.minPace = Number(v) || 0;
+    buildToolbar();
     refresh();
   });
   bind('t-maxpace', (v) => {
     filters.maxPace = Number(v) || 0;
+    buildToolbar();
     refresh();
   });
   bind('t-from', (v) => {
     filters.from = v;
+    buildToolbar();
     refresh();
   });
   bind('t-to', (v) => {
     filters.to = v;
+    buildToolbar();
     refresh();
   });
   (document.getElementById('t-unit') as HTMLSelectElement).addEventListener('change', (e) => {
@@ -345,16 +552,20 @@ function buildToolbar() {
   if (toggle) {
     toggle.addEventListener('click', () => {
       const body = toolbar.querySelector<HTMLElement>('.tb-body');
-      const collapsed = body?.classList.contains('collapsed') ?? false;
-      if (body) body.classList.toggle('collapsed', !collapsed);
-      localStorage.setItem('filterCollapsed', !collapsed ? '1' : '0');
+      const isCollapsed = body?.classList.contains('collapsed') ?? true;
+      if (body) body.classList.toggle('collapsed', !isCollapsed);
+      toggle.classList.toggle('open', isCollapsed);
+      toggle.setAttribute('aria-expanded', String(isCollapsed));
+      localStorage.setItem('filterCollapsed', isCollapsed ? '0' : '1');
       const caret = toggle.querySelector('.caret');
       if (caret)
-        caret.innerHTML = !collapsed ? icon('chevron-right', 14) : icon('chevron-down', 14);
+        caret.innerHTML = isCollapsed ? icon('chevron-down', 13) : icon('chevron-right', 13);
     });
   }
   const resetHead = document.getElementById('btn-reset-head');
   if (resetHead) resetHead.addEventListener('click', resetFilters);
+
+  // Menu actions
   const aboutBtn = document.getElementById('btn-about');
   if (aboutBtn) aboutBtn.addEventListener('click', openAbout);
   document.getElementById('btn-backup')!.addEventListener('click', onBackup);
@@ -368,7 +579,8 @@ function buildToolbar() {
         showToast(t('clear_done'), 'success');
       },
       onClearActivities: async () => {
-        await clearActivities();
+        if (!demoMode) await clearActivities();
+        demoMode = false;
         allActs = [];
         buildToolbar();
         setDropzoneCompact(false);
@@ -386,7 +598,7 @@ function buildToolbar() {
         showToast(t('zones_reset_done'), 'success');
       },
       onClearAll: async () => {
-        await clearAllData();
+        if (!demoMode) await clearAllData();
         resetAllState();
         showToast(t('clear_done'), 'success');
       },
@@ -400,8 +612,13 @@ function buildToolbar() {
       () => void onBackup(),
       async (delIds) => {
         try {
-          await bulkDeleteActivities(delIds);
-          allActs = await loadActivities();
+          if (demoMode) {
+            const set = new Set(delIds);
+            allActs = allActs.filter((a) => !set.has(a.id));
+          } else {
+            await bulkDeleteActivities(delIds);
+            allActs = await loadActivities();
+          }
           ctx.page = 0;
           buildToolbar();
           refresh();
@@ -428,43 +645,20 @@ function buildToolbar() {
     URL.revokeObjectURL(url);
     showToast(t('backup_done'), 'success');
   });
-  document.getElementById('btn-zones')!.addEventListener('click', () =>
-    openZoneSettings(
-      cfg,
-      (c) => {
-        cfg = c;
-        saveZones(cfg);
-        setCtx(cfg, units, goals, prefs);
-        refresh();
-        showToast(t('zones_saved'), 'success');
-      },
-      () => {
-        cfg = JSON.parse(JSON.stringify(DEFAULT_ZONES));
-        saveZones(cfg);
-        refresh();
-        showToast(t('zones_reset_done'), 'success');
-      },
-    ),
-  );
-  document.getElementById('btn-goals')!.addEventListener('click', () =>
-    openGoalsDialog(goals, (g) => {
-      goals = g;
-      saveGoals();
-      refresh();
-      showToast(t('goals_saved'), 'success');
-    }),
-  );
+  document.getElementById('btn-zones')!.addEventListener('click', openZones);
+  document.getElementById('btn-goals')!.addEventListener('click', openGoals);
   document.getElementById('btn-diag')!.addEventListener('click', onDiagnostics);
   document.getElementById('btn-theme')!.addEventListener('click', cycleTheme);
 }
 
 function resetFilters() {
   filters = { ...DEFAULT_FILTERS };
+  ctx.search = '';
   buildToolbar();
   refresh();
 }
 
-// ---- diagnostics (debug parse issues) ----
+// ---- diagnostics ----
 function onDiagnostics() {
   const withDist = allActs.filter((a) => a.distanceKm != null && a.distanceKm > 0);
   const runs = allActs.filter((a) => /run/i.test(a.type || ''));
@@ -503,11 +697,12 @@ function onDiagnostics() {
 async function confirmLargeExport(json: string): Promise<boolean> {
   const sizeMB = new Blob([json]).size / (1024 * 1024);
   if (sizeMB > 50) {
-    const proceed = window.confirm(
+    return openConfirmDialog(
+      'Large backup file',
       t('backup_large', { size: sizeMB.toFixed(1) }) ||
         `Backup is ${sizeMB.toFixed(1)} MB. This may take a while to download and restore. Continue?`,
+      'Export anyway',
     );
-    if (!proceed) return false;
   }
   return true;
 }
@@ -536,19 +731,18 @@ function onRestore() {
     try {
       const bundle = JSON.parse(await f.text());
       const n = await importBackup(bundle);
+      demoMode = false;
       allActs = await loadActivities();
-      // importBackup writes settings to localStorage; reload every in-memory copy
-      // so the restored goals/units/prefs take effect without a page reload.
       cfg = loadZones();
       goals = loadGoals();
       units = loadUnits();
       prefs = loadPrefs();
+      setDropzoneCompact(true);
       buildToolbar();
       refresh();
       showToast(t('restore_done', { n }), 'success');
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // map known validation messages to friendly i18n strings
       const key = msg.includes('unsupported version')
         ? 'restore_bad_version'
         : msg.includes('missing activities') ||
@@ -563,11 +757,13 @@ function onRestore() {
 }
 
 function resetAllState() {
+  demoMode = false;
   allActs = [];
   cfg = { ...DEFAULT_ZONES, zones: DEFAULT_ZONES.zones.map((z) => ({ ...z })) };
   units = { dist: 'km', pace: 'min/km' };
   goals = { weeklyKm: null, easyPct: 80, riegelExp: 1.06, easyZones: 2 };
   prefs = { weekStart: 'sun' };
+  updateTopbarUnitLabel();
   buildToolbar();
   setDropzoneCompact(false);
   refresh();
@@ -585,6 +781,7 @@ async function handleFiles(files: File[] | FileList) {
       showToast(t('st_no_acts'), 'error');
       return;
     }
+    demoMode = false;
     await saveActivities(acts);
     allActs = await loadActivities();
     cfg = loadZones();
@@ -610,8 +807,20 @@ async function handleFiles(files: File[] | FileList) {
   }
 }
 
-// ---- drag & drop (compact when data present, expands on any document drag) ----
+// ---- Topbar quick controls & Drag-and-Drop ----
 pickBtn.addEventListener('click', () => fileInput.click());
+demoBtn?.addEventListener('click', enterDemoMode);
+topbarImportBtn?.addEventListener('click', () => fileInput.click());
+topbarThemeBtn?.addEventListener('click', cycleTheme);
+topbarShortcutsBtn?.addEventListener('click', openShortcutsOverlay);
+topbarUnitBtn?.addEventListener('click', () => {
+  const nextDist = units.dist === 'km' ? 'mi' : 'km';
+  units = { dist: nextDist, pace: nextDist === 'mi' ? 'min/mi' : 'min/km' };
+  saveUnits();
+  buildToolbar();
+  refresh();
+});
+
 const pickMini = document.getElementById('pick-btn-mini');
 if (pickMini) pickMini.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', () => {
@@ -634,14 +843,13 @@ dropzone.addEventListener('drop', (e) => {
   const dt = (e as DragEvent).dataTransfer;
   if (dt && dt.files.length) handleFiles(dt.files);
 });
-// expand the (possibly compact) dropzone when a file is dragged anywhere over the window
+
 let docDragDepth = 0;
 ['dragenter', 'dragover'].forEach((ev) =>
   document.addEventListener(ev, (e) => {
     const de = e as DragEvent;
     if (de.dataTransfer && Array.from(de.dataTransfer.types).includes('Files')) {
       docDragDepth++;
-      setDropzoneCompact(false);
       dropzone.classList.add('drag');
     }
   }),
@@ -658,8 +866,34 @@ let docDragDepth = 0;
 
 onCtxChange(dashboard, refresh);
 
+// ---- Undoable single-activity deletion ----
 let lastDeleted: Activity | null = null;
 let undoTimer = 0;
+
+function restoreLastDeleted() {
+  if (!lastDeleted) return;
+  const copy = lastDeleted;
+  lastDeleted = null;
+  window.clearTimeout(undoTimer);
+  if (demoMode) {
+    allActs = [...allActs, copy].sort((a, b) => b.ts - a.ts);
+    setDropzoneCompact(true);
+    buildToolbar();
+    refresh();
+    showToast(t('st_imported', { n: 1 }), 'success');
+    return;
+  }
+  saveActivities([copy]).then(() => {
+    loadActivities().then((acts) => {
+      allActs = acts;
+      setDropzoneCompact(true);
+      buildToolbar();
+      refresh();
+      showToast(t('st_imported', { n: 1 }), 'success');
+    });
+  });
+}
+
 async function deleteSingleActivity(id: string) {
   const target = allActs.find((a) => a.id === id);
   if (!target) return;
@@ -667,12 +901,22 @@ async function deleteSingleActivity(id: string) {
     lastDeleted = { ...target };
     window.clearTimeout(undoTimer);
     try {
-      await deleteActivity(id);
-      allActs = await loadActivities();
-      if (allActs.length === 0) setDropzoneCompact(false);
+      if (demoMode) {
+        allActs = allActs.filter((a) => a.id !== id);
+      } else {
+        await deleteActivity(id);
+        allActs = await loadActivities();
+      }
+      if (allActs.length === 0) {
+        demoMode = false;
+        setDropzoneCompact(false);
+      }
       buildToolbar();
       refresh();
-      showToast(t('del_undo'), 'info', 8000);
+      showToast('Activity deleted', 'info', 8000, {
+        label: 'Undo',
+        onClick: restoreLastDeleted,
+      });
       undoTimer = window.setTimeout(() => {
         lastDeleted = null;
       }, 8000);
@@ -687,14 +931,16 @@ dashboard.addEventListener('delchange', (e) => {
   const id = (e as CustomEvent).detail?.id as string | undefined;
   if (id) deleteSingleActivity(id);
 });
+dashboard.addEventListener('openzones', openZones);
+dashboard.addEventListener('opengoals', openGoals);
 
-// Global error boundary — show uncaught errors in the status bar
+// Global error boundary
 window.addEventListener('error', (ev) => {
   const msg = ev.message || 'Unknown error';
   console.error('Uncaught error:', ev.error);
   statusEl.textContent = t('error_generic', { message: msg }) || `Error: ${msg}`;
   statusEl.className = 'status err';
-  statusEl.style.display = '';
+  statusEl.hidden = false;
 });
 
 window.addEventListener('unhandledrejection', (ev) => {
@@ -702,7 +948,7 @@ window.addEventListener('unhandledrejection', (ev) => {
   console.error('Unhandled rejection:', ev.reason);
   statusEl.textContent = t('error_generic', { message: msg }) || `Error: ${msg}`;
   statusEl.className = 'status err';
-  statusEl.style.display = '';
+  statusEl.hidden = false;
 });
 
 // Keyboard shortcuts
@@ -738,21 +984,22 @@ document.addEventListener('keydown', (ev) => {
   }
 
   if ((ev.key === 'u' || ev.key === 'U') && lastDeleted) {
-    const copy = lastDeleted;
-    lastDeleted = null;
-    window.clearTimeout(undoTimer);
-    saveActivities([copy]).then(() => {
-      loadActivities().then((acts) => {
-        allActs = acts;
-        buildToolbar();
-        refresh();
-        showToast(t('st_imported', { n: 1 }), 'success');
-      });
-    });
+    restoreLastDeleted();
   }
 });
 
 // ---- boot ----
+// Render empty-state menu once so Menu button works even before importing data
+const initialMenuPanel = document.getElementById('topbar-actions');
+if (initialMenuPanel) {
+  renderMenuPanel(initialMenuPanel, { theme, matchedCount: 0, allCount: 0 });
+  document.getElementById('btn-about')?.addEventListener('click', openAbout);
+  document.getElementById('btn-restore')?.addEventListener('click', onRestore);
+  document.getElementById('btn-zones')?.addEventListener('click', openZones);
+  document.getElementById('btn-goals')?.addEventListener('click', openGoals);
+  document.getElementById('btn-theme')?.addEventListener('click', cycleTheme);
+}
+
 ctx.tab = parseHash(window.location.hash);
 loadActivities().then((acts) => {
   if (acts.length) {

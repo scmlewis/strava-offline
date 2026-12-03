@@ -1,18 +1,13 @@
 import { t } from '../i18n.ts';
 
-// ---- app shell helpers (moved verbatim from src/main.ts) ----
-// These query their own DOM elements so every call site in main.ts
-// (`setDropzoneCompact(true)`, `setStatus(...)`, …) stays unchanged.
+// ---- app shell helpers ----
+// Query their own DOM elements so every call site in main.ts stays clean.
 
 export function applyShellI18n(): void {
-  const set = (id: string, key: string) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = t(key);
-  };
-  set('app-title', 'app_title');
-  set('app-sub', 'app_sub');
-  set('dropzone-title', 'dropzone_title');
-  set('dropzone-sub', 'dropzone_sub');
+  const sub = document.getElementById('app-sub');
+  if (sub) sub.textContent = t('app_sub');
+  const title = document.getElementById('dropzone-title');
+  if (title) title.textContent = t('dropzone_title');
   const pick = document.getElementById('pick-btn');
   if (pick) pick.textContent = t('choose_file');
   const pickMini = document.getElementById('pick-btn-mini');
@@ -59,4 +54,13 @@ export function setDropzoneCompact(compact: boolean): void {
   dropzone.classList.toggle('compact', compact);
   dropzone.querySelector('.dz-full')?.classList.toggle('hidden', compact);
   dropzone.querySelector('.dz-mini')?.classList.toggle('hidden', !compact);
+}
+
+export function setAppHasData(hasData: boolean): void {
+  const app = document.getElementById('app');
+  if (app) app.dataset.hasData = String(hasData);
+  const topbarImport = document.getElementById('topbar-import');
+  if (topbarImport) topbarImport.hidden = !hasData;
+  const topbarUnit = document.getElementById('topbar-unit');
+  if (topbarUnit) topbarUnit.hidden = !hasData;
 }

@@ -1,158 +1,280 @@
-/* Topbar menu (src/ui/menu.ts). Desktop: inline disclosure that animates its height.
-   Phone (<900px): bottom sheet over a backdrop, sharing the look of the nav "More" sheet. */
+/* Topbar menu (src/ui/menu.ts).
+   Desktop: floating popover anchored to the topbar Menu button (doesn't push header height).
+   Phone (<900px): bottom sheet over a backdrop. */
 
 .topbar-menu {
   position: relative;
-  margin-top: 10px;
-  align-self: flex-start;
-  width: 100%;
+  flex: none;
 }
 
 .menu-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: var(--shape-full);
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: var(--shape-sm);
   border: 1px solid var(--outline-strong);
   background: var(--surface-container);
   color: var(--fg);
   font: inherit;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 120ms ease;
 }
-.menu-toggle:hover { background: var(--state-hover, var(--surface-container-high)); }
-.menu-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.menu-toggle:hover {
+  background: var(--surface-container-high);
+  border-color: var(--accent);
+}
+
+.menu-toggle:active {
+  transform: scale(0.97);
+}
+
+.menu-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.topbar-menu[data-open='true'] .menu-toggle {
+  border-color: var(--accent);
+  background: var(--surface-container-high);
+}
 
 .menu-caret {
   width: 0;
   height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 6px solid currentColor;
-  transition: transform 180ms ease;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-top: 5.5px solid currentColor;
+  opacity: 0.75;
+  transition: transform 180ms var(--ease-out);
 }
-.topbar-menu[data-open="true"] .menu-caret { transform: rotate(180deg); }
+
+.topbar-menu[data-open='true'] .menu-caret {
+  transform: rotate(180deg);
+}
 
 /* Phone-only backdrop; hidden on desktop. */
-.menu-backdrop { display: none; }
+.menu-backdrop {
+  display: none;
+}
 
-/* Desktop: the panel expands in place. Animating grid-template-rows animates the height. */
+/* Desktop: crisp floating popover panel */
 .menu-panel {
-  display: grid;
-  grid-template-rows: 0fr;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--z-sheet);
+  width: min(560px, calc(100vw - 32px));
   visibility: hidden;
   opacity: 0;
-  margin-top: 0;
-  transition: grid-template-rows 200ms ease, opacity 160ms ease, visibility 0s linear 200ms, margin-top 200ms ease;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top right;
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    visibility 0s linear 180ms;
 }
-.menu-panel[data-open="true"] {
-  grid-template-rows: 1fr;
+
+.menu-panel[data-open='true'] {
   visibility: visible;
   opacity: 1;
-  margin-top: 10px;
-  transition: grid-template-rows 200ms ease, opacity 160ms ease, visibility 0s, margin-top 200ms ease;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out),
+    visibility 0s;
 }
+
 .menu-panel-inner {
-  min-height: 0;
-  overflow: hidden;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-  padding: 0;
+  padding: 16px;
+  border: 1px solid var(--outline-strong);
+  border-radius: var(--shape-lg);
+  background: color-mix(in srgb, var(--surface-container) 96%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--card-highlight), var(--elevation-3);
 }
-.menu-panel[data-open="true"] .menu-panel-inner { padding: 14px; border: 1px solid var(--outline); border-radius: var(--shape-md, 12px); background: var(--surface-container); }
 
 .menu-group-title {
   margin: 0 0 8px;
-  font-size: 11px;
+  padding: 0 8px;
+  font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.menu-group-items { display: grid; gap: 4px; }
-.menu-group-danger .menu-group-title { color: var(--danger); }
+
+.menu-group-items {
+  display: grid;
+  gap: 2px;
+}
+
+.menu-group-danger .menu-group-title {
+  color: var(--danger);
+}
 
 .menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 8px 10px;
+  gap: 9px;
+  min-height: 38px;
+  padding: 7px 9px;
   border: 0;
-  border-radius: var(--shape-sm, 8px);
+  border-radius: var(--shape-sm);
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.82rem;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 140ms ease, color 140ms ease;
 }
-.menu-item:hover:not(:disabled) { background: var(--state-hover, var(--surface-container-high)); }
-.menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.menu-item:disabled { opacity: 0.4; cursor: default; }
-.menu-item-ico { display: inline-flex; flex: none; color: var(--muted); }
-.menu-item-danger { color: var(--danger); }
-.menu-item-danger .menu-item-ico { color: var(--danger); }
 
-/* Phone: a bottom sheet. The panel leaves the header flow and slides up. */
+.menu-item:hover:not(:disabled) {
+  background: var(--hover-bg);
+}
+
+.menu-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.menu-item:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.menu-item-ico {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+
+.menu-item:hover:not(:disabled) .menu-item-ico {
+  color: var(--fg);
+}
+
+.menu-item-danger {
+  color: var(--danger);
+}
+
+.menu-item-danger .menu-item-ico,
+.menu-item-danger:hover:not(:disabled) .menu-item-ico {
+  color: var(--danger);
+}
+
+.menu-item-danger:hover:not(:disabled) {
+  background: var(--danger-container);
+}
+
+/* Phone: bottom sheet. The panel moves to <body> so no ancestor clips it. */
 @media (max-width: 899px) {
   .menu-backdrop {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 60;
-    background: rgba(0, 0, 0, 0.45);
+    z-index: var(--z-sheet);
+    background: rgba(2, 6, 14, 0.55);
+    backdrop-filter: blur(2px);
     opacity: 0;
     visibility: hidden;
     transition: opacity 220ms ease, visibility 0s linear 220ms;
   }
-  .menu-backdrop[data-open="true"] {
+
+  .menu-backdrop[data-open='true'] {
     opacity: 1;
     visibility: visible;
     transition: opacity 220ms ease, visibility 0s;
   }
+
   .menu-panel {
     position: fixed;
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 61;
-    max-height: 72vh;
+    width: auto;
+    z-index: calc(var(--z-sheet) + 1);
+    max-height: 76vh;
     overflow-y: auto;
-    display: block;
     transform: translateY(100%);
+    transform-origin: bottom center;
     visibility: hidden;
     opacity: 1;
-    border-radius: var(--shape-xl, 20px) var(--shape-xl, 20px) 0 0;
-    background: var(--surface-container-high, var(--surface));
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
-    transition: transform 220ms ease, visibility 0s linear 220ms;
+    pointer-events: none;
+    border-radius: var(--shape-xl) var(--shape-xl) 0 0;
+    border-top: 1px solid var(--outline-strong);
+    background: var(--surface-container);
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.38);
+    transition: transform 220ms var(--ease-out), visibility 0s linear 220ms;
   }
-  .menu-panel[data-open="true"] {
+
+  .menu-panel::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: var(--shape-full);
+    background: var(--outline-strong);
+    margin: 10px auto 4px;
+  }
+
+  .menu-panel[data-open='true'] {
     transform: translateY(0);
     visibility: visible;
-    margin-top: 0;
-    transition: transform 220ms ease, visibility 0s;
+    pointer-events: auto;
+    transition: transform 220ms var(--ease-out), visibility 0s;
   }
+
   .menu-panel-inner {
     display: block;
-    overflow: visible;
-    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    backdrop-filter: none;
+    box-shadow: none;
+    padding: 8px 16px calc(18px + env(safe-area-inset-bottom));
   }
-  .menu-panel[data-open="true"] .menu-panel-inner { border: 0; border-radius: 0; background: transparent; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
-  .menu-group { margin-bottom: 14px; }
-  .menu-group-items { grid-template-columns: 1fr; }
-  .menu-item { min-height: 48px; font-size: 15px; }
-  .menu-group-title { margin-bottom: 6px; }
+
+  .menu-group {
+    margin-bottom: 14px;
+  }
+
+  .menu-group-items {
+    grid-template-columns: 1fr;
+  }
+
+  .menu-item {
+    min-height: 48px;
+    font-size: 0.94rem;
+    padding: 10px 12px;
+  }
+
+  .menu-group-title {
+    margin-bottom: 6px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-toggle, .menu-caret, .menu-item, .menu-panel, .menu-backdrop {
+  .menu-toggle,
+  .menu-caret,
+  .menu-item,
+  .menu-panel,
+  .menu-backdrop {
     transition: none !important;
   }
 }

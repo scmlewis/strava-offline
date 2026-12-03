@@ -26,7 +26,6 @@ const NAV_LABEL_KEYS: Record<TabId, string> = {
 /**
  * Phone bottom bar shows these four; the rest move into the "More" sheet on
  * narrow screens (CSS in responsive.css). The desktop sidebar always lists all.
- * The More sheet never repeats a primary tab (review item U27).
  */
 const PRIMARY: TabId[] = ['overview', 'heatmap', 'load', 'log'];
 
@@ -41,10 +40,12 @@ function closeSheet(nav: HTMLElement): void {
 
 export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) => void): void {
   // Static icon markup and i18n labels only; no user-provided text reaches innerHTML here.
-  const tabButton = (id: TabId, extraClass: string) =>
-    `<button type="button" class="${extraClass}${active === id ? ' active' : ''}" data-tab="${id}" data-testid="nav-tab-${id}"${active === id ? ' aria-current="page"' : ''}>
-      <span class="nav-ico">${icon(NAV_ICONS[id], 20)}</span><span class="nav-lbl">${t(NAV_LABEL_KEYS[id])}</span>
+  const tabButton = (id: TabId, extraClass: string) => {
+    const shortcutNum = TABS.indexOf(id) + 1;
+    return `<button type="button" class="${extraClass}${active === id ? ' active' : ''}" data-tab="${id}" data-testid="nav-tab-${id}" style="--tab-order:${shortcutNum}"${active === id ? ' aria-current="page"' : ''}>
+      <span class="nav-ico">${icon(NAV_ICONS[id], 18)}</span><span class="nav-lbl">${t(NAV_LABEL_KEYS[id])}</span><span class="nav-kbd" aria-hidden="true">${shortcutNum}</span>
     </button>`;
+  };
 
   const secondary = TABS.filter((id) => !PRIMARY.includes(id));
   const moreActive = secondary.includes(active);
@@ -54,7 +55,7 @@ export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) =
       .map((id) => tabButton(id, 'nav-tab'))
       .join('') +
     `<button type="button" class="nav-more${moreActive ? ' active' : ''}" data-testid="nav-more" aria-haspopup="true" aria-expanded="false">
-      <span class="nav-ico">${icon('more', 20)}</span><span class="nav-lbl">More</span>
+      <span class="nav-ico">${icon('more', 18)}</span><span class="nav-lbl">More</span>
     </button>` +
     `<div class="nav-sheet" data-testid="nav-sheet" hidden>${secondary
       .map((id) => tabButton(id, 'nav-tab nav-sheet-item'))
@@ -87,4 +88,3 @@ export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) =
     });
   }
 }
-

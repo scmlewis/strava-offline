@@ -1,6 +1,5 @@
-// Inline stroke icons (Lucide/Feather style) — replaces emoji to avoid
-// cross-platform rendering inconsistency and the "AI slop" look.
-// All icons are 24x24, use currentColor, and carry aria-hidden.
+// Crisp inline stroke icons — 24x24 viewBox, uniform 1.75 stroke weight,
+// inherits currentColor, and carries aria-hidden for accessibility.
 
 export type IconName =
   | 'filter'
@@ -27,7 +26,17 @@ export type IconName =
   | 'inbox'
   | 'trash'
   | 'contrast'
-  | 'more';
+  | 'more'
+  | 'sun'
+  | 'moon'
+  | 'keyboard'
+  | 'sparkles'
+  | 'search'
+  | 'plus'
+  | 'undo'
+  | 'sliders'
+  | 'clock'
+  | 'mountain';
 
 const PATHS: Record<IconName, string> = {
   filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
@@ -64,6 +73,19 @@ const PATHS: Record<IconName, string> = {
     '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
   contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z"/>',
   more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  keyboard:
+    '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/>',
+  sparkles:
+    '<path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9L12 3Z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+  sliders:
+    '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  mountain: '<path d="m3 19 6.5-11 4.5 7 3-4.5L21 19H3z"/>',
 };
 
 export function icon(name: IconName, size = 16): string {

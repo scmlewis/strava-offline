@@ -15,8 +15,8 @@ export default defineConfig({
         name: 'Strava Offline Analyzer',
         short_name: 'Strava Analyzer',
         description: 'Local-first PWA — analyze your running data offline',
-        theme_color: '#1a1a2e',
-        background_color: '#1a1a2e',
+        theme_color: '#090c10',
+        background_color: '#090c10',
         display: 'standalone',
         start_url: './',
         icons: [

@@ -1,0 +1,66 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('Frontend revamp flows', () => {
+  test('Try sample data loads full dashboard and can exit cleanly', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('[data-testid="demo-btn"]')).toBeVisible();
+    await page.locator('[data-testid="demo-btn"]').click();
+
+    await expect(page.locator('[data-testid="demo-banner"]')).toBeVisible();
+    await expect(page.locator('#dashboard .kpi-primary-grid .kpi-hero')).toHaveCount(4);
+    await expect(page.locator('[data-testid="topbar-import"]')).toBeVisible();
+    await expect(page.locator('[data-testid="topbar-unit"]')).toHaveText('km');
+
+    // Switch units via topbar pill
+    await page.locator('[data-testid="topbar-unit"]').click();
+    await expect(page.locator('[data-testid="topbar-unit"]')).toHaveText('mi');
+
+    // Exit sample mode returns cleanly to onboarding
+    await page.locator('#demo-exit-btn').click();
+    await expect(page.locator('#dropzone')).toBeVisible();
+    await expect(page.locator('[data-testid="demo-banner"]')).toBeHidden();
+  });
+
+  test('filter bar pills and active filter chips work interactively', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('[data-testid="demo-btn"]').click();
+    await expect(page.locator('[data-testid="toolbar"]')).toBeVisible();
+
+    // Click 90d range pill -> active chip appears
+    await page.locator('.tb-range-pill[data-range="90"]').click();
+    await expect(page.locator('[data-testid="tb-chips"]')).toBeVisible();
+    await expect(page.locator('[data-clear-filter="range"]')).toBeVisible();
+
+    // Remove the chip -> chips row disappears
+    await page.locator('[data-clear-filter="range"]').click();
+    await expect(page.locator('[data-testid="tb-chips"]')).toHaveCount(0);
+  });
+
+  test('activity log opens slide-over detail drawer and delete toast has clickable Undo', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.locator('[data-testid="demo-btn"]').click();
+
+    await page.locator('[data-testid="nav-tab-log"]').click();
+    const rows = page.locator('.act-log-table tbody tr.act-row');
+    await expect(rows.first()).toBeVisible();
+    const initialCount = await rows.count();
+    expect(initialCount).toBeGreaterThan(5);
+
+    // Click first row -> opens slide-over detail drawer
+    await rows.first().click();
+    await expect(page.locator('.modal.detail-drawer')).toBeVisible();
+
+    // Delete from drawer footer -> confirm -> clickable Undo toast restores activity
+    const totalHeading = page.locator('#dashboard h3');
+    const beforeHeading = await totalHeading.textContent();
+    await page.locator('[data-del-detail]').click();
+    await page.locator('#del-go').click();
+    await expect(page.locator('[data-toast-action]')).toBeVisible();
+    await expect(totalHeading).not.toHaveText(beforeHeading!);
+
+    await page.locator('[data-toast-action]').click();
+    await expect(totalHeading).toHaveText(beforeHeading!);
+  });
+});

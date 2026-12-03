@@ -1,8 +1,7 @@
-@media (max-width: 500px) {
-  .dropzone-features {
-    grid-template-columns: 1fr;
-  }
-}
+/* ---- Consolidated Responsive Breakpoints ----
+   Desktop: >= 900px (sticky sidebar)
+   Tablet / Phone: < 900px (fixed bottom tab bar + More sheet)
+   Narrow Phone: < 600px (single-column cards, mobile activity cards, stacked forms) */
 
 @media (prefers-reduced-motion: reduce) {
   html,
@@ -27,217 +26,306 @@
   }
 }
 
-/* ---- Responsive: collapse sidebar to bottom tab bar on mobile ---- */
-@media (max-width: 760px) {
-  .layout {
+@media (max-width: 960px) {
+  .dz-grid {
     grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .nav {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
-    z-index: 40;
-    flex-direction: row;
-    justify-content: space-around;
-    gap: 2px;
-    background: var(--surface);
-    box-shadow: var(--elevation-2);
-    border-top: 1px solid var(--outline);
-    padding: 6px 4px;
-    margin: 0;
-  }
-  .nav-tab {
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 4px;
-    font-size: 0.62rem;
-    border-radius: var(--shape-sm);
-    flex: 1;
-    min-height: 48px;
-  }
-  .nav-lbl {
-    white-space: nowrap;
-  }
-  .topbar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    margin-inline: -16px;
-    padding-inline: 16px;
-  }
-  .topbar h1 {
-    font-size: 1.02rem;
-  }
-  .sub {
-    white-space: normal;
-  }
-  .dropzone {
-    padding: 28px 20px;
-  }
-  .card-value {
-    font-size: 1.4rem;
-  }
-  .grid-2 {
-    grid-template-columns: 1fr;
-  }
-  #app {
-    padding-bottom: 84px;
+    gap: 24px;
   }
 }
 
-@media (max-width: 760px) {
-  .toast-container {
-    bottom: 80px;
-    right: 12px;
-    left: 12px;
-  }
-}
-
-/* ---- Planned breakpoints: 900px sidebar -> bottom tab-bar, 600px stacking ----
-   Added by Task 6 per the approved plan. The legacy 500px/760px rules above
-   are untouched; these later blocks win ties at overlapping widths. */
 @media (max-width: 899px) {
-  .layout {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .nav {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
-    z-index: 40;
-    flex-direction: row;
-    justify-content: space-around;
-    gap: 2px;
-    background: var(--surface);
-    box-shadow: var(--elevation-2);
-    border-top: 1px solid var(--outline);
-    padding: 6px 4px;
-    margin: 0;
-  }
-  .nav-tab {
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 4px;
-    font-size: 0.62rem;
-    border-radius: var(--shape-full);
-    flex: 1;
-    min-height: 48px;
-  }
-  .nav-tab.active {
-    border-radius: var(--shape-full);
-  }
-  .nav-lbl {
-    white-space: nowrap;
-  }
   #app {
-    padding-bottom: 84px;
+    padding: 0 14px calc(88px + env(safe-area-inset-bottom));
   }
-  .grid-2 {
-    grid-template-columns: 1fr;
-  }
-  .dashboard .chart-wrap {
-    max-width: 100%;
-  }
-}
 
-@media (max-width: 599px) {
-  .toolbar .tb-row {
-    flex-direction: column;
-    align-items: stretch;
+  .topbar-inner {
+    padding: 8px 14px;
   }
-  .toolbar .tb-input,
-  .toolbar select,
-  .toolbar input {
-    width: 100%;
-  }
-  .dashboard .chart-wrap {
-    padding: 12px;
-  }
-  .cards {
-    grid-template-columns: 1fr;
-  }
-  .streak-row {
-    flex-direction: column;
-  }
-  /* Log tables -> card rows (no DOM change; pure display restyle). */
-  .act-table thead {
+
+  .sub {
     display: none;
   }
-  .act-table,
-  .act-table tbody,
-  .act-table tr,
-  .act-table td {
-    display: block;
-    width: 100%;
-  }
-  .act-table tr {
-    border: 1px solid var(--outline);
-    border-radius: var(--shape-sm);
-    margin-bottom: 8px;
-    padding: 4px 8px;
-    background: var(--surface-container-low);
-  }
-  .act-table td {
-    border-bottom: none;
-    padding: 4px 2px;
-    white-space: normal;
-  }
-}
 
-/* Phone bottom bar: 4 primary tabs + More sheet (Tier 1). Desktop keeps the sidebar. */
-@media (max-width: 899px) {
-  .nav-tab.nav-primary,
-  .nav-tab:not(.nav-primary) { flex: 1; }
-  .nav-secondary { display: none; }
+  .topbar-shortcuts-btn {
+    display: none;
+  }
+
+  .layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 14px;
+  }
+
+  .nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: var(--z-nav);
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 2px;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.2);
+    border-top: 1px solid var(--outline);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    margin: 0;
+  }
+
+  .nav-tab {
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 4px;
+    font-size: 0.64rem;
+    border-radius: var(--shape-md);
+    flex: 1;
+    min-height: 48px;
+    justify-content: center;
+  }
+
+  .nav-tab.active::before {
+    display: none;
+  }
+
+  .nav-kbd {
+    display: none;
+  }
+
+  .nav-lbl {
+    white-space: nowrap;
+    flex: none;
+  }
+
   .nav-more {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: 8px 4px;
-    font-size: 0.62rem;
-    border: 0;
-    border-radius: var(--shape-full);
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    font-size: 0.64rem;
+    font-weight: 500;
+    font-family: var(--font);
+    border: 1px solid transparent;
+    border-radius: var(--shape-md);
     background: transparent;
-    color: inherit;
+    color: var(--muted);
     flex: 1;
     min-height: 48px;
     cursor: pointer;
   }
-  .nav-more.active { background: var(--primary-container, rgba(127,127,127,0.18)); }
+
+  .nav-more.active {
+    background: var(--primary-container);
+    color: var(--fg);
+    border-color: color-mix(in srgb, var(--primary) 26%, transparent);
+  }
+
   .nav-sheet {
     position: absolute;
-    right: 8px;
-    bottom: calc(100% + 8px);
+    right: 10px;
+    bottom: calc(100% + 10px);
     display: grid;
     gap: 4px;
-    min-width: 200px;
+    min-width: 210px;
     padding: 8px;
-    border-radius: var(--shape-md, 12px);
-    background: var(--surface-container-high, var(--surface));
-    box-shadow: var(--elevation-2);
+    border: 1px solid var(--outline-strong);
+    border-radius: var(--shape-lg);
+    background: var(--surface-container);
+    box-shadow: var(--elevation-3);
   }
-  .nav-sheet[hidden] { display: none; }
+
+  .nav-sheet[hidden] {
+    display: none;
+  }
+
   .nav-sheet-item {
     display: flex;
+    flex-direction: row;
     align-items: center;
+    justify-content: flex-start;
     gap: 10px;
     min-height: 44px;
     padding: 8px 12px;
-    border: 0;
-    border-radius: var(--shape-sm, 8px);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
+    border-radius: var(--shape-sm);
+    font-size: 0.88rem;
   }
-  .nav-sheet-item { flex-direction: row; }
-  .nav-sheet-item.active { background: var(--primary-container, rgba(127,127,127,0.18)); }
+
+  .grid-2,
+  .zones-layout,
+  .kpi-primary-grid,
+  .overview-meta-row {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard .chart-wrap {
+    max-width: 100%;
+  }
+
+  .toast-container {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    right: 12px;
+    left: 12px;
+  }
+
+  .drawer-overlay {
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .modal.detail-drawer {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 88dvh;
+    border-radius: var(--shape-xl) var(--shape-xl) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--outline-strong);
+  }
+}
+
+@media (max-width: 599px) {
+  .topbar h1 {
+    font-size: 0.96rem;
+  }
+
+  .topbar-btn span {
+    display: none;
+  }
+
+  .topbar-btn {
+    padding: 0 10px;
+  }
+
+  .dropzone {
+    padding: 24px 18px;
+    margin-top: 16px;
+  }
+
+  .dropzone-features {
+    grid-template-columns: 1fr;
+  }
+
+  .dz-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tb-quick {
+    flex-wrap: wrap;
+  }
+
+  .tb-search-wrap {
+    flex: 1 1 100%;
+  }
+
+  .tb-range-pills {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .tb-range-pill {
+    flex: 1;
+    text-align: center;
+  }
+
+  .tb-adv-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard .chart-wrap {
+    padding: 14px;
+  }
+
+  .cards,
+  .kpi-secondary-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .streak-row {
+    flex-direction: row;
+  }
+
+  .zone-row {
+    grid-template-columns: 74px 66px 1fr 38px;
+    gap: 6px;
+  }
+
+  /* Mobile Activity Log -> clean structured cards */
+  .act-log-table thead {
+    display: none;
+  }
+
+  .act-log-table,
+  .act-log-table tbody,
+  .act-log-table tr {
+    display: block;
+    width: 100%;
+  }
+
+  .act-log-table tr.act-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 10px;
+    border: 1px solid var(--outline);
+    border-radius: var(--shape-md);
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    background: var(--surface-container);
+  }
+
+  .act-log-table td {
+    display: block;
+    border-bottom: none;
+    padding: 0;
+    white-space: normal;
+    text-align: left !important;
+  }
+
+  .act-log-table td.col-date {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+
+  .act-log-table td.col-name {
+    grid-column: 1;
+    grid-row: 1;
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--fg);
+  }
+
+  .act-log-table td.col-type {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .act-log-table td.col-metric {
+    grid-column: span 1;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 0.78rem;
+    color: var(--on-surface-variant);
+  }
+
+  .act-log-table td.col-metric::before {
+    content: attr(data-label);
+    font-size: 0.68rem;
+    color: var(--muted);
+    font-family: var(--font);
+  }
+
+  .act-log-table td.col-actions {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
 }

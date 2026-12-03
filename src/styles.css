@@ -1,4 +1,8 @@
-/* Custom design system extensions - Material 3 tokens + modern enhancements */
+/* Self-hosted offline-ready typography */
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Design tokens and modular component layers */
 @import './styles/tokens.css';
 @import './styles/shell.css';
 @import './styles/nav.css';
@@ -6,13 +10,5 @@
 @import './styles/menu.css';
 @import './styles/cards.css';
 @import './styles/modals.css';
-@import './styles/responsive.css';
 @import './styles/heatmap.css';
-
-/* Modern component styles */
-@import './styles/modern-cards.css';
-@import './styles/modern-nav.css';
-@import './styles/modern-toolbar.css';
-@import './styles/modern-buttons.css';
-@import './styles/modern-forms.css';
-@import './styles/modern-animations.css';
+@import './styles/responsive.css';
