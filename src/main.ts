@@ -1021,6 +1021,16 @@ dashboard.addEventListener('applymonthfilter', (e) => {
   showToast(`Filtered to ${detail.from.slice(0, 7)}`, 'info');
 });
 
+// Recover cleanly if a newly deployed build invalidates a cached Vite chunk
+window.addEventListener('vite:preloadError', (ev) => {
+  ev.preventDefault();
+  const key = 'strava_chunk_reload';
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1');
+    window.location.reload();
+  }
+});
+
 // Global error boundary
 window.addEventListener('error', (ev) => {
   const msg = ev.message || 'Unknown error';

@@ -28,13 +28,9 @@ import { renderFormGauge, renderTrackGoalCard } from '../ui/running-widgets.ts';
 import { renderRaceSimulator } from '../ui/race-simulator.ts';
 import { createRoutePlayer, type RoutePlayerHandle } from '../ui/route-player.ts';
 import { downloadRunCardPng, formatCadence } from '../ui/run-card-export.ts';
+import { destroyHeatmap, renderHeatmapTab } from '../ui/heatmap-view.ts';
 import { showToast } from '../toast.ts';
 import { coachNote } from './coach.ts';
-
-type HeatmapModule = typeof import('../ui/heatmap-view.ts');
-
-let heatmapMod: HeatmapModule | null = null;
-let renderSeq = 0;
 
 let plots: uPlot[] = [];
 let currentCfg: ZonesConfig = loadZones();
@@ -1211,23 +1207,8 @@ function renderTab(tab: TabId, acts: Activity[], ctx: DashCtx): HTMLElement {
   switch (tab) {
     case 'overview':
       return renderOverview(acts);
-    case 'heatmap': {
-      if (heatmapMod) return heatmapMod.renderHeatmapTab(acts);
-      const placeholder = document.createElement('div');
-      placeholder.className = 'chart-wrap chart-empty';
-      placeholder.innerHTML = `${icon('map', 22)}<span>Loading map…</span>`;
-      const seq = renderSeq;
-      import('../ui/heatmap-view.ts').then((mod) => {
-        heatmapMod = mod;
-        if (seq !== renderSeq) return;
-        const parent = placeholder.parentElement;
-        if (!parent) return;
-        const view = mod.renderHeatmapTab(acts);
-        view.classList.add('enter', 'enter-active');
-        parent.replaceChild(view, placeholder);
-      });
-      return placeholder;
-    }
+    case 'heatmap':
+      return renderHeatmapTab(acts);
     case 'volume':
       return wrapPair(renderWeekly(acts), renderRoutes(acts));
     case 'load':
@@ -1252,14 +1233,13 @@ function renderTab(tab: TabId, acts: Activity[], ctx: DashCtx): HTMLElement {
 }
 
 export function renderDashboard(root: HTMLElement, acts: Activity[], ctx: DashCtx): void {
-  renderSeq++;
   plots.forEach((p) => {
     const host = (p as unknown as { _host?: HTMLElement })._host;
     if (host) chartRO.unobserve(host);
     p.destroy();
   });
   plots = [];
-  heatmapMod?.destroyHeatmap();
+  destroyHeatmap();
   root.innerHTML = '';
   root.hidden = false;
   lastActs = acts;
