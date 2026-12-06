@@ -430,9 +430,121 @@
 .hm-cell {
   width: 14px;
   height: 14px;
+  padding: 0;
+  border: 0;
   border-radius: 3px;
   background: var(--hm-0);
   transition: transform 0.1s ease, outline-color 0.1s ease;
+}
+
+.hm-cell.hm-clickable {
+  cursor: pointer;
+}
+
+.hm-cell.selected {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+  position: relative;
+  z-index: 3;
+}
+
+.hm-month-btn {
+  background: transparent;
+  border: 0;
+  padding: 0 3px;
+  border-radius: 3px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.hm-month-btn:hover {
+  color: var(--accent);
+  background: var(--hover-bg);
+}
+
+.hm-day-inspector {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--shape-md);
+  border: 1px solid var(--outline-strong);
+  background: var(--surface-container);
+  animation: modalPop 0.16s var(--ease-out);
+}
+
+.hm-day-inspector[hidden] {
+  display: none;
+}
+
+.hm-insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.hm-insp-date {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.hm-insp-close {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: var(--shape-xs);
+  display: inline-flex;
+}
+
+.hm-insp-close:hover {
+  color: var(--fg);
+  background: var(--hover-bg);
+}
+
+.hm-insp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hm-insp-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--shape-sm);
+  border: 1px solid var(--outline);
+  background: var(--surface-container-low);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.hm-insp-item:hover {
+  border-color: var(--accent);
+  background: var(--surface-container-high);
+}
+
+.hm-insp-name {
+  font-weight: 600;
+  flex: 1;
+  min-width: 120px;
+}
+
+.hm-insp-metrics {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--on-surface-variant);
 }
 
 .hm-cell:not(.empty):hover {
@@ -1039,4 +1151,263 @@
   font-family: var(--font-mono) !important;
   font-weight: 700;
   color: var(--fg);
+}
+
+/* ---- Running Widgets: Form Readiness Arc Gauge ---- */
+.form-gauge-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gauge-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.gauge-svg {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  overflow: visible;
+}
+
+.gauge-seg {
+  cursor: pointer;
+  transition: opacity 0.16s ease, stroke-width 0.16s ease;
+}
+
+.gauge-seg:hover {
+  opacity: 1;
+}
+
+.gauge-val {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 800;
+  fill: var(--fg);
+  letter-spacing: -0.03em;
+}
+
+.gauge-sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  fill: var(--muted);
+  letter-spacing: 0.14em;
+}
+
+.gauge-bound {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  fill: var(--muted);
+}
+
+.gauge-tip {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--on-surface-variant);
+  text-align: center;
+  min-height: 2.4em;
+  line-height: 1.4;
+}
+
+.gauge-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.gauge-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: var(--shape-sm);
+  background: var(--surface-container);
+  border: 1px solid var(--outline);
+}
+
+.gauge-stat-k {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.gauge-stat-v {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+/* ---- Running Widgets: 400m Weekly Track Oval ---- */
+.track-goal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.track-svg {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+}
+
+.track-progress-ring {
+  transition: stroke-dashoffset 0.55s var(--ease-out);
+}
+
+.track-main-val {
+  font-family: var(--font-mono);
+  font-size: 16.5px;
+  font-weight: 800;
+  fill: var(--fg);
+}
+
+.track-sub-val {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  fill: var(--muted);
+}
+
+/* ---- Interactive Race Pace & Split Simulator ---- */
+.race-sim-card {
+  background:
+    radial-gradient(520px 220px at 100% 0%, var(--primary-container), transparent 65%),
+    var(--surface-container-low);
+}
+
+.sim-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.sim-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--shape-sm);
+  background: var(--surface-container);
+  border: 1px solid var(--outline);
+}
+
+.sim-pill {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: var(--shape-xs);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.sim-pill:hover {
+  color: var(--fg);
+}
+
+.sim-pill.active {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.sim-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sim-bib {
+  background: var(--surface-container);
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-md);
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sim-bib-k {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.sim-bib-v {
+  font-family: var(--font-mono);
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--fg);
+}
+
+.sim-bib-v small {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sim-bib-accent {
+  color: var(--accent);
+}
+
+.sim-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.sim-slider {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+  height: 6px;
+}
+
+.sim-step-btn {
+  padding: 5px 10px;
+  border-radius: var(--shape-sm);
+  border: 1px solid var(--outline-strong);
+  background: var(--surface-container);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.sim-step-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface-container-high);
+}
+
+.sim-splits-scroll {
+  max-height: 250px;
+}
+
+@media (max-width: 599px) {
+  .sim-hero-grid {
+    grid-template-columns: 1fr;
+  }
 }

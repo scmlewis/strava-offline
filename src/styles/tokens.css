@@ -224,3 +224,79 @@ html[data-theme='light'] {
   --elevation-3: 0 12px 28px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.05);
   --elevation-4: 0 20px 44px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.07);
 }
+
+/* ---- Athletic Accent Presets (data-accent="emerald|blaze|volt|cobalt") ---- */
+html[data-accent='blaze'] {
+  --primary: #fb923c;
+  --on-primary: #271003;
+  --primary-container: rgba(251, 146, 60, 0.16);
+  --on-primary-container: #fed7aa;
+  --accent: var(--primary);
+  --accent-dim: var(--primary-container);
+  --chart-ctl: #fb923c;
+  --hm-1: #5c280b;
+  --hm-2: #9a3e10;
+  --hm-3: #ea580c;
+  --hm-4: #fb923c;
+}
+html[data-theme='light'][data-accent='blaze'] {
+  --primary: #ea580c;
+  --on-primary: #ffffff;
+  --primary-container: rgba(234, 88, 12, 0.12);
+  --on-primary-container: #7c2d12;
+  --chart-ctl: #ea580c;
+  --hm-1: #fed7aa;
+  --hm-2: #fb923c;
+  --hm-3: #ea580c;
+  --hm-4: #9a3412;
+}
+
+html[data-accent='volt'] {
+  --primary: #a3e635;
+  --on-primary: #1a2e05;
+  --primary-container: rgba(163, 230, 53, 0.15);
+  --on-primary-container: #d9f99d;
+  --accent: var(--primary);
+  --accent-dim: var(--primary-container);
+  --chart-ctl: #a3e635;
+  --hm-1: #365314;
+  --hm-2: #4d7c0f;
+  --hm-3: #84cc16;
+  --hm-4: #bef264;
+}
+html[data-theme='light'][data-accent='volt'] {
+  --primary: #4d7c0f;
+  --on-primary: #ffffff;
+  --primary-container: rgba(77, 124, 15, 0.12);
+  --on-primary-container: #365314;
+  --chart-ctl: #4d7c0f;
+  --hm-1: #d9f99d;
+  --hm-2: #a3e635;
+  --hm-3: #65a30d;
+  --hm-4: #3f6212;
+}
+
+html[data-accent='cobalt'] {
+  --primary: #38bdf8;
+  --on-primary: #062133;
+  --primary-container: rgba(56, 189, 248, 0.15);
+  --on-primary-container: #bae6fd;
+  --accent: var(--primary);
+  --accent-dim: var(--primary-container);
+  --chart-ctl: #38bdf8;
+  --hm-1: #0c4a6e;
+  --hm-2: #0284c7;
+  --hm-3: #38bdf8;
+  --hm-4: #7dd3fc;
+}
+html[data-theme='light'][data-accent='cobalt'] {
+  --primary: #0284c7;
+  --on-primary: #ffffff;
+  --primary-container: rgba(2, 132, 199, 0.12);
+  --on-primary-container: #0c4a6e;
+  --chart-ctl: #0284c7;
+  --hm-1: #bae6fd;
+  --hm-2: #38bdf8;
+  --hm-3: #0284c7;
+  --hm-4: #075985;
+}

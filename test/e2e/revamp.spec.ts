@@ -63,4 +63,42 @@ test.describe('Frontend revamp flows', () => {
     await page.locator('[data-toast-action]').click();
     await expect(totalHeading).toHaveText(beforeHeading!);
   });
+
+  test('running widgets, clickable calendar, presets, race simulator, and route replay work', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.locator('[data-testid="demo-btn"]').click();
+
+    // Form Readiness Arc Gauge + Weekly 400m Track Oval visible on Overview
+    await expect(page.locator('[data-testid="form-gauge"]')).toBeVisible();
+    await expect(page.locator('[data-testid="track-goal-card"]')).toBeVisible();
+
+    // Click an active calendar heatmap day -> Day Inspector opens -> open Activity Drawer
+    await page.locator('.hm-cell.hm-clickable').last().click();
+    await expect(page.locator('[data-testid="hm-day-inspector"]')).toBeVisible();
+    await page.locator('.hm-insp-item').first().click();
+
+    // Drawer shows Route Replay Player, Cadence, and Run Card PNG button
+    await expect(page.locator('.modal.detail-drawer')).toBeVisible();
+    await expect(page.locator('[data-testid="route-player"]')).toBeVisible();
+    await expect(page.locator('[data-testid="export-run-card"]')).toBeVisible();
+    await expect(page.locator('.modal.detail-drawer')).toContainText('Cadence');
+    await page.locator('[data-testid="route-play-btn"]').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.modal.detail-drawer')).toBeHidden();
+
+    // Quick Runner Filter Preset toggles cleanly
+    await page.locator('[data-preset="long"]').click();
+    await expect(page.locator('[data-preset="long"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('[data-preset="long"]').click();
+    await expect(page.locator('[data-preset="long"]')).toHaveAttribute('aria-pressed', 'false');
+
+    // Interactive Race Pace & Split Simulator on PR / Predict tab
+    await page.locator('[data-testid="nav-tab-perf"]').click();
+    await expect(page.locator('[data-testid="race-simulator"]')).toBeVisible();
+    await page.locator('[data-sim-race="marathon"]').click();
+    await page.locator('[data-sim-strat="negative"]').click();
+    await expect(page.locator('[data-testid="sim-finish-time"]')).toContainText(':');
+  });
 });

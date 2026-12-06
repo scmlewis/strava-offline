@@ -28,7 +28,7 @@ import { buildNav as buildNavView } from './ui/nav.ts';
 import { renderToolbar } from './ui/toolbar.ts';
 import { renderMenuPanel, initMenu } from './ui/menu.ts';
 import { renderBanner } from './ui/banner.ts';
-import { todayLocal } from './utils';
+import { toLocalDate, todayLocal } from './utils';
 import {
   applyShellI18n,
   setDropzoneCompact,
@@ -70,6 +70,50 @@ let units: Units = loadUnits();
 let goals: Goals = loadGoals();
 let prefs: Preferences = loadPrefs();
 let theme: 'dark' | 'light' | 'system' = loadTheme();
+type AccentId = 'emerald' | 'blaze' | 'volt' | 'cobalt';
+let accent: AccentId = loadAccent();
+
+function loadAccent(): AccentId {
+  try {
+    const raw = localStorage.getItem('accent');
+    if (raw === 'emerald' || raw === 'blaze' || raw === 'volt' || raw === 'cobalt') return raw;
+  } catch {
+    /* ignore */
+  }
+  return 'emerald';
+}
+
+function applyAccent() {
+  if (accent === 'emerald') {
+    document.documentElement.removeAttribute('data-accent');
+  } else {
+    document.documentElement.setAttribute('data-accent', accent);
+  }
+}
+
+function cycleAccent() {
+  const order: AccentId[] = ['emerald', 'blaze', 'volt', 'cobalt'];
+  const names: Record<AccentId, string> = {
+    emerald: 'Emerald',
+    blaze: 'Strava Blaze',
+    volt: 'Track Volt',
+    cobalt: 'Pace Cobalt',
+  };
+  accent = order[(order.indexOf(accent) + 1) % order.length];
+  localStorage.setItem('accent', accent);
+  applyAccent();
+  const menuPanel = document.getElementById('topbar-actions');
+  if (allActs.length) {
+    buildToolbar();
+    refresh();
+  } else if (menuPanel) {
+    renderMenuPanel(menuPanel, { theme, accent, matchedCount: 0, allCount: 0 });
+    bindEmptyMenuHandlers();
+  }
+  showToast(`Accent: ${names[accent]}`, 'info');
+}
+
+applyAccent();
 
 function loadTheme(): 'dark' | 'light' | 'system' {
   try {
@@ -427,6 +471,7 @@ function buildToolbar() {
   if (menuPanel) {
     renderMenuPanel(menuPanel, {
       theme,
+      accent,
       matchedCount: matched.length,
       allCount: allActs.length,
     });
@@ -463,6 +508,37 @@ function buildToolbar() {
     btn.addEventListener('click', () => {
       const val = btn.dataset.range || 'all';
       filters.range = val;
+      buildToolbar();
+      refresh();
+    });
+  });
+
+  // Quick runner filter presets
+  toolbar.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.preset;
+      if (id === 'long') {
+        const active = filters.type === 'Run' && filters.minKm >= 15;
+        filters.type = active ? '' : 'Run';
+        filters.minKm = active ? 0 : 15;
+      } else if (id === 'hard') {
+        filters.intensity = filters.intensity === 'hard' ? '' : 'hard';
+      } else if (id === 'hilly') {
+        filters.minGain = filters.minGain >= 150 ? 0 : 150;
+      } else if (id === 'gps') {
+        filters.hasRoute = filters.hasRoute === true ? null : true;
+      } else if (id === '30d') {
+        const active = Boolean(filters.from) && !filters.to && filters.range === 'all';
+        if (active) {
+          filters.from = '';
+        } else {
+          const d = new Date(todayLocal() + 'T00:00:00');
+          d.setDate(d.getDate() - 30);
+          filters.range = 'all';
+          filters.from = toLocalDate(d.getTime());
+          filters.to = '';
+        }
+      }
       buildToolbar();
       refresh();
     });
@@ -649,6 +725,7 @@ function buildToolbar() {
   document.getElementById('btn-goals')!.addEventListener('click', openGoals);
   document.getElementById('btn-diag')!.addEventListener('click', onDiagnostics);
   document.getElementById('btn-theme')!.addEventListener('click', cycleTheme);
+  document.getElementById('btn-accent')?.addEventListener('click', cycleAccent);
 }
 
 function resetFilters() {
@@ -933,6 +1010,16 @@ dashboard.addEventListener('delchange', (e) => {
 });
 dashboard.addEventListener('openzones', openZones);
 dashboard.addEventListener('opengoals', openGoals);
+dashboard.addEventListener('applymonthfilter', (e) => {
+  const detail = (e as CustomEvent).detail as { from?: string; to?: string } | undefined;
+  if (!detail?.from || !detail?.to) return;
+  filters.range = 'all';
+  filters.from = detail.from;
+  filters.to = detail.to;
+  buildToolbar();
+  refresh();
+  showToast(`Filtered to ${detail.from.slice(0, 7)}`, 'info');
+});
 
 // Global error boundary
 window.addEventListener('error', (ev) => {
@@ -989,15 +1076,20 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // ---- boot ----
-// Render empty-state menu once so Menu button works even before importing data
-const initialMenuPanel = document.getElementById('topbar-actions');
-if (initialMenuPanel) {
-  renderMenuPanel(initialMenuPanel, { theme, matchedCount: 0, allCount: 0 });
+function bindEmptyMenuHandlers() {
   document.getElementById('btn-about')?.addEventListener('click', openAbout);
   document.getElementById('btn-restore')?.addEventListener('click', onRestore);
   document.getElementById('btn-zones')?.addEventListener('click', openZones);
   document.getElementById('btn-goals')?.addEventListener('click', openGoals);
   document.getElementById('btn-theme')?.addEventListener('click', cycleTheme);
+  document.getElementById('btn-accent')?.addEventListener('click', cycleAccent);
+}
+
+// Render empty-state menu once so Menu button works even before importing data
+const initialMenuPanel = document.getElementById('topbar-actions');
+if (initialMenuPanel) {
+  renderMenuPanel(initialMenuPanel, { theme, accent, matchedCount: 0, allCount: 0 });
+  bindEmptyMenuHandlers();
 }
 
 ctx.tab = parseHash(window.location.hash);

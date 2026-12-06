@@ -209,6 +209,59 @@
   white-space: nowrap;
 }
 
+/* Quick runner filter presets */
+.tb-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tb-presets-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.tb-preset-pill {
+  padding: 4px 10px;
+  border-radius: var(--shape-full);
+  border: 1px solid var(--outline);
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+  font-family: var(--font);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease,
+    transform 0.1s ease;
+}
+
+.tb-preset-pill:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.tb-preset-pill.active {
+  border-color: var(--accent);
+  background: var(--primary-container);
+  color: var(--accent);
+}
+
+.tb-preset-pill:active {
+  transform: scale(0.96);
+}
+
 /* Active filter chips */
 .tb-chips {
   display: flex;

@@ -95,6 +95,24 @@ export function renderToolbar(toolbar: HTMLElement, deps: ToolbarRenderDeps): vo
     )
     .join('');
 
+  const presets: Array<{ id: string; label: string; active: boolean }> = [
+    { id: 'long', label: 'Long runs ≥15k', active: filters.type === 'Run' && filters.minKm >= 15 },
+    { id: 'hard', label: 'Hard workouts', active: filters.intensity === 'hard' },
+    { id: 'hilly', label: 'Hilly ≥150m', active: filters.minGain >= 150 },
+    { id: 'gps', label: 'GPS routes', active: filters.hasRoute === true },
+    { id: '30d', label: 'Last 30d', active: Boolean(filters.from) && !filters.to && filters.range === 'all' },
+  ];
+
+  const presetsHtml = `<div class="tb-presets" data-testid="tb-presets" role="group" aria-label="Quick runner presets">
+    <span class="tb-presets-lbl">${icon('zap', 12)} Presets</span>
+    ${presets
+      .map(
+        (p) =>
+          `<button type="button" class="tb-preset-pill${p.active ? ' active' : ''}" data-preset="${p.id}" aria-pressed="${p.active}">${esc(p.label)}</button>`,
+      )
+      .join('')}
+  </div>`;
+
   const chipsHtml = chips.length
     ? `<div class="tb-chips" data-testid="tb-chips">
         ${chips
@@ -149,6 +167,7 @@ export function renderToolbar(toolbar: HTMLElement, deps: ToolbarRenderDeps): vo
       <span class="tb-meter">${esc(meterText)}</span>
     </div>
 
+    ${presetsHtml}
     ${chipsHtml}
 
     <div class="tb-body${collapsed ? ' collapsed' : ''}">

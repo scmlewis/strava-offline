@@ -24,6 +24,11 @@ import {
 import { esc, toLocalDate, todayLocal } from '../utils';
 import { card, heroCard } from '../ui/cards.ts';
 import { chartLegendHtml, tooltipPlugin, type TooltipPluginOpts } from '../ui/chart-tooltip.ts';
+import { renderFormGauge, renderTrackGoalCard } from '../ui/running-widgets.ts';
+import { renderRaceSimulator } from '../ui/race-simulator.ts';
+import { createRoutePlayer, type RoutePlayerHandle } from '../ui/route-player.ts';
+import { downloadRunCardPng, formatCadence } from '../ui/run-card-export.ts';
+import { showToast } from '../toast.ts';
 import { coachNote } from './coach.ts';
 
 type HeatmapModule = typeof import('../ui/heatmap-view.ts');
@@ -261,49 +266,32 @@ function renderOverview(acts: Activity[]): HTMLElement {
   frag.className = 'stack';
   frag.appendChild(renderCoachNote(acts));
   frag.appendChild(renderCards(acts));
-  frag.appendChild(renderHeatmap(acts));
 
-  // Pair Streaks + Weekly Goal side-by-side
+  // Athletic Telemetry Row: Form Readiness Arc Gauge + Weekly 400m Track & Streaks
+  const load = computeLoad(acts, currentCfg, todayLocal());
+  const latestLoad = load.length ? load[load.length - 1] : null;
+  const vol = computeWeeklyVolume(acts);
+  const lastWeekKm = vol.length ? vol[vol.length - 1].distanceKm : 0;
+
   const metaRow = document.createElement('div');
   metaRow.className = 'overview-meta-row';
-  metaRow.appendChild(renderStreakBar(acts));
-  metaRow.appendChild(renderGoalCard(acts));
+  metaRow.appendChild(
+    renderFormGauge(
+      latestLoad ? latestLoad.tsb : null,
+      latestLoad ? latestLoad.ctl : 0,
+      latestLoad ? latestLoad.atl : 0,
+    ),
+  );
+  const rightCol = document.createElement('div');
+  rightCol.className = 'stack';
+  rightCol.appendChild(renderTrackGoalCard(lastWeekKm, goals.weeklyKm, units));
+  rightCol.appendChild(renderStreakBar(acts));
+  metaRow.appendChild(rightCol);
   frag.appendChild(metaRow);
 
+  frag.appendChild(renderHeatmap(acts));
   frag.appendChild(wrapPair(renderWeekly(acts), renderLoad(acts)));
   return frag;
-}
-
-function renderGoalCard(acts: Activity[]): HTMLElement {
-  const goalBox = document.createElement('div');
-  goalBox.className = 'chart-wrap goal-box';
-  const editBtn = `<button type="button" class="chart-action-btn" data-open-goals>${icon('target', 13)} ${goals.weeklyKm != null ? 'Edit goal' : 'Set goal'}</button>`;
-
-  if (goals.weeklyKm == null) {
-    goalBox.innerHTML = `<div class="chart-head"><h3>${t('weekly_goal')}</h3>${editBtn}</div>
-      <p class="goal-meta">Set a weekly distance target to track your current-week completion right here.</p>
-      <div class="goal-track"><div class="goal-fill" style="width:0%"></div></div>`;
-  } else {
-    const vol = computeWeeklyVolume(acts);
-    const last = vol[vol.length - 1];
-    const lastWeekKm = last ? last.distanceKm : 0;
-    const pct = Math.min(100, (lastWeekKm / goals.weeklyKm) * 100);
-    const targetDisp = toDist(goals.weeklyKm) ?? goals.weeklyKm;
-    const curDisp = toDist(lastWeekKm) ?? 0;
-    const unit = units.dist;
-    goalBox.innerHTML = `<div class="chart-head"><h3>${t('weekly_goal')}</h3>${editBtn}</div>
-      <div class="goal-row">
-        <span>${t('weekly_distance')}</span>
-        <span class="goal-num">${curDisp.toFixed(1)} / ${targetDisp.toFixed(0)} ${unit}</span>
-      </div>
-      <div class="goal-track"><div class="goal-fill" style="width:${pct.toFixed(0)}%"></div></div>
-      <p class="goal-meta">${pct >= 100 ? 'Weekly target reached.' : `${pct.toFixed(0)}% of weekly target (${Math.max(0, targetDisp - curDisp).toFixed(1)} ${unit} remaining)`}</p>`;
-  }
-
-  goalBox.querySelector('[data-open-goals]')?.addEventListener('click', () => {
-    goalBox.dispatchEvent(new CustomEvent('opengoals', { bubbles: true }));
-  });
-  return goalBox;
 }
 
 function renderCards(acts: Activity[]): HTMLElement {
@@ -441,6 +429,14 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
     return 1;
   };
 
+  const byDate = new Map<string, Activity[]>();
+  for (const a of acts) {
+    if (!a.date) continue;
+    const list = byDate.get(a.date) ?? [];
+    list.push(a);
+    byDate.set(a.date, list);
+  }
+
   const grid = document.createElement('div');
   grid.className = 'heatmap';
   for (let i = 0; i < firstDow; i++) {
@@ -451,18 +447,25 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
   for (let ms = start.getTime(); ms <= end.getTime(); ms += 86400000) {
     const key = toLocalDate(ms);
     const km = map.get(key) || 0;
+    const dayActs = byDate.get(key) || [];
     const lvl = levelFor(km);
-    const c = document.createElement('div');
-    c.className = `hm-cell lvl-${lvl}`;
-    const distLabel = km > 0 ? fmtDistance(km) : 'Rest day';
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = `hm-cell lvl-${lvl}${dayActs.length ? ' hm-clickable' : ''}`;
+    const distLabel =
+      dayActs.length > 0
+        ? `${fmtDistance(km)} (${dayActs.length} ${dayActs.length === 1 ? 'activity' : 'activities'})`
+        : 'Rest day';
+    c.dataset.hmDate = key;
     c.dataset.info = `${key} · ${distLabel}`;
     c.title = `${key} · ${distLabel}`;
+    c.setAttribute('aria-label', `${key}: ${distLabel}`);
     grid.appendChild(c);
   }
 
-  // Month axis (14px cell + 3px gap = 17px stride)
+  // Month axis (14px cell + 3px gap = 17px stride) — clickable to filter to that month
   const STRIDE = 17;
-  const months: Array<{ left: number; label: string }> = [];
+  const months: Array<{ left: number; label: string; year: number; month: number }> = [];
   let lastMonth = -1;
   for (let w = 0; w < weekCols; w++) {
     const dayIdx = w * 7 - firstDow;
@@ -473,6 +476,8 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
       months.push({
         left: w * STRIDE,
         label: `${dt.toLocaleString('en', { month: 'short' })} ${String(dt.getFullYear()).slice(2)}`,
+        year: dt.getFullYear(),
+        month: m,
       });
       lastMonth = m;
     }
@@ -481,7 +486,10 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
   axis.className = 'hm-axis';
   axis.style.width = `${weekCols * STRIDE}px`;
   axis.innerHTML = months
-    .map((m) => `<span class="hm-month" style="left:${m.left}px">${m.label}</span>`)
+    .map(
+      (m) =>
+        `<button type="button" class="hm-month hm-month-btn" style="left:${m.left}px" data-hm-year="${m.year}" data-hm-month="${m.month}" title="Filter to ${m.label}">${m.label}</button>`,
+    )
     .join('');
 
   const weekdays = document.createElement('div');
@@ -504,10 +512,16 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
   outer.appendChild(wrap);
   el.appendChild(outer);
 
+  const inspector = document.createElement('div');
+  inspector.className = 'hm-day-inspector';
+  inspector.dataset.testid = 'hm-day-inspector';
+  inspector.hidden = true;
+  el.appendChild(inspector);
+
   const footer = document.createElement('div');
   footer.className = 'hm-footer';
   footer.innerHTML = `
-    <span class="hm-hover-readout">Hover any day to inspect volume</span>
+    <span class="hm-hover-readout">Click any active day to inspect runs, or a month to filter</span>
     <div class="hm-legend">
       <span>${t('hm_less')}</span>
       <span class="hm-cell lvl-0"></span><span class="hm-cell lvl-1"></span><span class="hm-cell lvl-2"></span><span class="hm-cell lvl-3"></span><span class="hm-cell lvl-4"></span>
@@ -522,7 +536,63 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
     if (cell?.dataset.info) readout.textContent = cell.dataset.info;
   });
   grid.addEventListener('mouseleave', () => {
-    readout.textContent = 'Hover any day to inspect volume';
+    readout.textContent = 'Click any active day to inspect runs, or a month to filter';
+  });
+
+  grid.addEventListener('click', (e) => {
+    const cell = (e.target as HTMLElement).closest<HTMLButtonElement>('.hm-cell[data-hm-date]');
+    if (!cell?.dataset.hmDate) return;
+    const dateKey = cell.dataset.hmDate;
+    const list = byDate.get(dateKey) || [];
+    grid.querySelectorAll('.hm-cell.selected').forEach((n) => n.classList.remove('selected'));
+    if (list.length === 0) {
+      inspector.hidden = true;
+      return;
+    }
+    cell.classList.add('selected');
+    inspector.hidden = false;
+    inspector.innerHTML = `
+      <div class="hm-insp-head">
+        <span class="hm-insp-date">${esc(dateKey)} · ${list.length} ${list.length === 1 ? 'activity' : 'activities'}</span>
+        <button type="button" class="hm-insp-close" aria-label="Close day details">${icon('x', 13)}</button>
+      </div>
+      <div class="hm-insp-list">
+        ${list
+          .map((a) => {
+            const pace =
+              a.distanceKm && a.movingTimeMin
+                ? `${fmtPaceMin((a.movingTimeMin * 60) / a.distanceKm)} ${units.pace}`
+                : '—';
+            const isRun = /run/i.test(a.type || '');
+            return `<button type="button" class="hm-insp-item" data-open-act="${esc(a.id)}">
+              <span class="type-chip${isRun ? ' type-chip-run' : ''}">${esc(a.type || 'Run')}</span>
+              <span class="hm-insp-name">${esc(a.name || a.type || 'Activity')}</span>
+              <span class="hm-insp-metrics">${fmtDistance(a.distanceKm)} · ${pace}${a.avgHr != null ? ` · ${Math.round(a.avgHr)} bpm` : ''}</span>
+            </button>`;
+          })
+          .join('')}
+      </div>`;
+    inspector.querySelector('.hm-insp-close')?.addEventListener('click', () => {
+      inspector.hidden = true;
+      cell.classList.remove('selected');
+    });
+    inspector.querySelectorAll<HTMLButtonElement>('[data-open-act]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (b.dataset.openAct) openActivityDetail(b.dataset.openAct);
+      });
+    });
+  });
+
+  axis.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.hm-month-btn');
+    if (!btn) return;
+    const year = Number(btn.dataset.hmYear);
+    const month = Number(btn.dataset.hmMonth);
+    if (!Number.isFinite(year) || !Number.isFinite(month)) return;
+    const from = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const to = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    el.dispatchEvent(new CustomEvent('applymonthfilter', { detail: { from, to }, bubbles: true }));
   });
 
   // Scroll to the most recent weeks by default
@@ -905,8 +975,8 @@ export function openActivityDetail(id: string): void {
     [t('col_elevation_gain'), a.elevationGainM != null ? fmtElev(a.elevationGainM) : '—'],
     [t('col_avg_hr'), a.avgHr != null ? `${Math.round(a.avgHr)} bpm` : '—'],
     [t('col_max_hr'), a.maxHr != null ? `${Math.round(a.maxHr)} bpm` : '—'],
+    ['Cadence', formatCadence(a)],
     [t('col_tss'), tss != null ? tss.toFixed(0) : '—'],
-    [t('col_type'), esc(a.type || '—')],
   ];
   const statGrid = stats
     .map(
@@ -915,11 +985,8 @@ export function openActivityDetail(id: string): void {
     )
     .join('');
 
-  const routeSvg =
-    a.route && a.route.length > 1
-      ? `<div class="det-route">${buildRouteSvg(a.route, 360, 200)}</div>`
-      : `<p class="hint">${t('det_no_route')}</p>`;
-
+  const hasRoute = Boolean(a.route && a.route.length > 1);
+  let routePlayer: RoutePlayerHandle | null = null;
   const isRun = /run/i.test(a.type || '');
 
   overlay.innerHTML = `
@@ -939,14 +1006,21 @@ export function openActivityDetail(id: string): void {
         <h3 class="det-h">${t('det_hr_zones')}</h3>
         ${zoneBar}
         <h3 class="det-h">${t('det_route')}</h3>
-        ${routeSvg}
+        <div class="det-route-host">${hasRoute ? '' : `<p class="hint">${t('det_no_route')}</p>`}</div>
       </div>
       <div class="drawer-footer">
+        <button class="drawer-share-btn" type="button" data-export-card data-testid="export-run-card">${icon('share', 14)} Run Card PNG</button>
         <button class="act-reset" type="button" data-del-detail="${esc(a.id)}">${icon('trash', 14)} ${t('del_activity')}</button>
       </div>
     </div>`;
 
+  if (hasRoute) {
+    routePlayer = createRoutePlayer(a, units);
+    overlay.querySelector('.det-route-host')!.appendChild(routePlayer.el);
+  }
+
   const close = () => {
+    routePlayer?.destroy();
     overlay.remove();
     document.removeEventListener('keydown', onKey);
   };
@@ -958,6 +1032,10 @@ export function openActivityDetail(id: string): void {
     if (e.target === overlay) close();
   });
   overlay.querySelector<HTMLButtonElement>('.modal-x')!.addEventListener('click', close);
+  overlay.querySelector<HTMLButtonElement>('[data-export-card]')?.addEventListener('click', () => {
+    downloadRunCardPng(a, currentCfg, units);
+    showToast('Run Card PNG downloaded', 'success');
+  });
   overlay.querySelector<HTMLButtonElement>('[data-del-detail]')?.addEventListener('click', () => {
     const actId = (overlay.querySelector('[data-del-detail]') as HTMLElement).dataset.delDetail;
     close();
@@ -1112,6 +1190,11 @@ function renderTab(tab: TabId, acts: Activity[], ctx: DashCtx): HTMLElement {
     case 'perf': {
       const frag = document.createElement('div');
       frag.className = 'stack';
+      const preds = computeRiegel(acts, goals.riegelExp);
+      const vo2 = computeVO2max(acts);
+      frag.appendChild(
+        renderRaceSimulator({ predictions: preds, currentVdot: vo2.vdot, units }),
+      );
       frag.appendChild(wrapPair(renderPRs(acts), renderRiegel(acts)));
       frag.appendChild(wrapPair(renderVO2(acts), renderClimb(acts)));
       return frag;

@@ -16,6 +16,7 @@ import { icon, type IconName } from '../icons.ts';
 
 export interface MenuRenderDeps {
   theme: string;
+  accent?: string;
   matchedCount: number;
   allCount: number;
 }
@@ -47,6 +48,13 @@ export function renderMenuPanel(panel: HTMLElement, d: MenuRenderDeps): void {
   // innerHTML is safe here: the markup is static, and only t() strings, the theme
   // key (a fixed set) and integer counts are interpolated. No user-provided text.
   const themeLabel = `Theme: ${t(`theme_${d.theme}`)}`;
+  const accentNames: Record<string, string> = {
+    emerald: 'Emerald',
+    blaze: 'Strava Blaze',
+    volt: 'Track Volt',
+    cobalt: 'Pace Cobalt',
+  };
+  const accentLabel = `Accent: ${accentNames[d.accent || 'emerald'] || 'Emerald'}`;
   const deleteEnabled = d.matchedCount > 0 && d.matchedCount < d.allCount;
 
   panel.innerHTML = `<div class="menu-panel-inner">
@@ -60,6 +68,7 @@ export function renderMenuPanel(panel: HTMLElement, d: MenuRenderDeps): void {
       { id: 'btn-zones', label: t('zones'), icon: 'heart' },
       { id: 'btn-goals', label: t('goals'), icon: 'target' },
       { id: 'btn-theme', label: themeLabel, icon: 'contrast' },
+      { id: 'btn-accent', label: accentLabel, icon: 'palette' },
       { id: 'btn-about', label: t('about'), icon: 'info' },
     ])}
     ${groupHtml(
