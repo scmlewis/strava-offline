@@ -285,6 +285,60 @@ export function computeHeatBounds(
   };
 }
 
+/** Tight (unpadded) bounding box for a single polyline, used for fast viewport culling. */
+export function computeRouteBounds(points: [number, number][]): HeatBounds {
+  let south = Infinity;
+  let north = -Infinity;
+  let west = Infinity;
+  let east = -Infinity;
+  for (const [lat, lon] of points) {
+    if (lat < south) south = lat;
+    if (lat > north) north = lat;
+    if (lon < west) west = lon;
+    if (lon > east) east = lon;
+  }
+  return { south, north, west, east };
+}
+
+/** True when two lat/lon bounding boxes overlap. */
+export function boundsIntersect(a: HeatBounds, b: HeatBounds): boolean {
+  return a.west <= b.east && a.east >= b.west && a.south <= b.north && a.north >= b.south;
+}
+
+/**
+ * Outlier-aware bounds for initial map fit: when a runner has a home city cluster
+ * (>= 60% of routes within 80 km of the median centroid) plus occasional distant
+ * travel runs (> 120 km away), fit to the home cluster so the map opens on their
+ * local streets rather than zooming out to a continent. Travel routes still render
+ * at full sharpness whenever panned into view.
+ */
+export function computeClusterBounds(
+  routes: SanitizedRoute[],
+  padFraction = DEFAULT_PAD_FRACTION,
+): HeatBounds | null {
+  if (routes.length < 5) return computeHeatBounds(routes, padFraction);
+
+  const centres: Array<[number, number]> = routes.map((r) => {
+    const b = computeRouteBounds(r.points);
+    return [(b.south + b.north) / 2, (b.west + b.east) / 2];
+  });
+  const medLat = median(centres.map(([lat]) => lat));
+  const medLon = median(centres.map(([, lon]) => lon));
+
+  const core: SanitizedRoute[] = [];
+  let hasFarOutlier = false;
+  for (let i = 0; i < routes.length; i++) {
+    const dKm = haversineKm([medLat, medLon], centres[i]);
+    if (dKm <= 80) core.push(routes[i]);
+    else if (dKm > 120) hasFarOutlier = true;
+  }
+
+  if (hasFarOutlier && core.length >= Math.ceil(routes.length * 0.6)) {
+    return computeHeatBounds(core, padFraction);
+  }
+  return computeHeatBounds(routes, padFraction);
+}
+
 /**
  * Whether a saved viewport is worth discarding and refitting to the heat. Projects
  * both rectangles into world pixels at the saved zoom and returns `true` when they

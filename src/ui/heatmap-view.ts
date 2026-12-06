@@ -2,7 +2,9 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Activity } from '../data/types.ts';
 import {
-  computeHeatBounds,
+  boundsIntersect,
+  computeClusterBounds,
+  computeRouteBounds,
   DEFAULT_HEATMAP_PREFS,
   densityValue,
   HEATMAP_PREFS_KEY,
@@ -11,7 +13,6 @@ import {
   MAX_HEAT_OPACITY,
   MIN_HEAT_OPACITY,
   normalisePrefs,
-  renderTuning,
   sanitizeRoutes,
   shouldRefit,
   sportTypesFromRoutes,
@@ -25,30 +26,28 @@ import {
 import { t } from '../i18n.ts';
 import { icon } from '../icons.ts';
 
-/** Zoomed-out raster scale: 256 px tiles at 2^14 world pixels keeps trails crisp. */
-const RASTER_SCALE = 256 * 2 ** 14;
-const MIN_RASTER = 512;
 /** Smallest usable normalised world span, guarding against a zero-width bounding box. */
 const MIN_SPAN = 1e-9;
 /** Tile errors before the "basemap unavailable" note is shown (single failed tiles are noise). */
 const TILE_ERROR_THRESHOLD = 4;
+/** Maximum Mercator latitude to keep viewport padding finite at extreme zoom-out. */
+const MAX_MERCATOR_LAT = 85;
+/** Viewport padding fraction so small pans stay covered until `moveend` redraws. */
+const VIEW_PAD = 0.1;
+/** Additive step per route pass (4 × 64 overlapping routes = 256 -> saturates at HEAT_MAX_COUNT). */
+const OVERLAP_STEP = 4;
+/** Maximum viewport raster long side for crisp Retina rendering. */
+const MAX_VIEW_RASTER = 2048;
 
-/** Overlap grid resolution: longest side in cells, and corridor radius in cells. */
-const GRID_SIZE = 1024;
-const GRID_RADIUS = 1;
-/** Longest segment piece drawn with one sampled colour, in raster pixels. */
-const CHUNK_PX = 8;
-/** Number of colour buckets used to keep drawing to a few dozen strokes. */
-const HEAT_LEVELS = 128;
-/**
- * Glow is a soft rim hugging the line: it spreads this fraction of a core width past
- * the stroke edge and no further, so a dense cluster stays a bundle of lit lines
- * instead of blooming into a radial wash.
- */
-const GLOW_SPREAD = 0.5;
-const GLOW_ALPHA = 0.28;
+interface PreparedRoute {
+  id: string;
+  type: string;
+  bounds: HeatBounds;
+  /** Interleaved Web Mercator [wx0, wy0, wx1, wy1, ...] precomputed once per dataset. */
+  world: Float64Array;
+}
 
-/** Live map field; Leaflet attaches to this element once it has been laid out. */
+/** Live map state; Leaflet attaches once the tab container is laid out. */
 let mapEl: HTMLElement | null = null;
 let prefs: HeatmapPrefs = { ...DEFAULT_HEATMAP_PREFS };
 let map: L.Map | null = null;
@@ -60,19 +59,18 @@ let renderingEl: HTMLElement | null = null;
 let pendingFrame = 0;
 let renderToken = 0;
 let tileErrors = 0;
+let activePrepared: PreparedRoute[] = [];
 
-/** The bounds the heat overlay currently represents; the single source of truth for "Fit routes". */
+/** The cluster bounds "Fit routes" zooms to for the active sport filter. */
 let currentFitBounds: L.LatLngBounds | null = null;
 
-/** Deferred `requestAnimationFrame` handles for the in-flight heat render (two frames). */
+/** Deferred `requestAnimationFrame` handles for the in-flight heat render. */
 let renderFrames: number[] = [];
 
-/** Shows/hides the "Rendering heatmap…" status chip. */
 function setRendering(show: boolean): void {
   if (renderingEl) renderingEl.hidden = !show;
 }
 
-/** Cancels any frames scheduled for the in-flight heat render. */
 function cancelRenderFrames(): void {
   for (const frame of renderFrames) cancelAnimationFrame(frame);
   renderFrames = [];
@@ -80,8 +78,8 @@ function cancelRenderFrames(): void {
 
 /**
  * Viewport the user last settled on, reused when the tab is re-opened. Written on
- * `moveend` and gated by `shouldRefit` on the next init; `destroyHeatmap` deliberately
- * keeps it so the viewport survives tab switches.
+ * `moveend` and gated by `shouldRefit` on the next init; `destroyHeatmap` keeps it
+ * so the viewport survives tab switches.
  */
 let savedView: MapView | null = null;
 
@@ -90,7 +88,6 @@ function clampOpacity(value: number): number {
   return Math.min(MAX_HEAT_OPACITY, Math.max(MIN_HEAT_OPACITY, value));
 }
 
-/** Read `heatmapPrefs`, falling back to defaults on missing or malformed storage. */
 function loadPrefs(): HeatmapPrefs {
   try {
     const raw = localStorage.getItem(HEATMAP_PREFS_KEY);
@@ -125,319 +122,219 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/** Project a `[lat, lon]` pair into canvas pixels for the given bounding box. */
-function projectToCanvas(
-  lat: number,
-  lon: number,
-  nw: { x: number; y: number },
-  spanX: number,
-  spanY: number,
-  width: number,
-  height: number,
-): [number, number] {
-  const world = lonLatToWorld(lat, lon);
-  return [((world.x - nw.x) / spanX) * width, ((world.y - nw.y) / spanY) * height];
-}
-
-/** One axis of a separable box blur over a grid-sized float field. */
-function blurAxis(
-  src: Float32Array,
-  dst: Float32Array,
-  gridW: number,
-  gridH: number,
-  radius: number,
-  horizontal: boolean,
-): void {
-  if (radius <= 0) {
-    dst.set(src);
-    return;
-  }
-  const span = radius * 2 + 1;
-  const limit = horizontal ? gridW : gridH;
-  const lines = horizontal ? gridH : gridW;
-  const step = horizontal ? 1 : gridW;
-  const clampIndex = (value: number): number =>
-    value < 0 ? 0 : value >= limit ? limit - 1 : value;
-  for (let line = 0; line < lines; line++) {
-    const base = horizontal ? line * gridW : line;
-    let sum = 0;
-    for (let i = -radius; i <= radius; i++) sum += src[base + clampIndex(i) * step];
-    for (let i = 0; i < limit; i++) {
-      dst[base + i * step] = sum / span;
-      sum +=
-        src[base + clampIndex(i + radius + 1) * step] -
-        src[base + clampIndex(i - radius) * step];
+/** Pre-project every sanitised route into Web Mercator world coords + tight bbox once. */
+function prepareRoutes(routes: SanitizedRoute[]): PreparedRoute[] {
+  const out: PreparedRoute[] = [];
+  for (const r of routes) {
+    if (r.points.length < 2) continue;
+    const world = new Float64Array(r.points.length * 2);
+    for (let i = 0; i < r.points.length; i++) {
+      const [lat, lon] = r.points[i];
+      const w = lonLatToWorld(lat, lon);
+      world[i * 2] = w.x;
+      world[i * 2 + 1] = w.y;
     }
+    out.push({
+      id: r.id,
+      type: r.type,
+      bounds: computeRouteBounds(r.points),
+      world,
+    });
   }
+  return out;
 }
 
-/** Blurs a grid-sized field twice per axis, approximating a Gaussian falloff. */
-function blurField(
-  field: Float32Array,
-  gridW: number,
-  gridH: number,
-  radiusX: number,
-  radiusY: number,
-): void {
-  const scratch = new Float32Array(field.length);
-  for (let pass = 0; pass < 2; pass++) {
-    blurAxis(field, scratch, gridW, gridH, radiusX, true);
-    blurAxis(scratch, field, gridW, gridH, radiusY, false);
-  }
-}
-
-/** 256-entry ramp lookup so building the bloom stays a single pass over the grid. */
-const RAMP_LUT: Uint8Array = (() => {
-  const lut = new Uint8Array(256 * 3);
-  for (let i = 0; i < 256; i++) {
-    const [r, g, b] = heatColor(i / 255);
-    lut[i * 3] = r;
-    lut[i * 3 + 1] = g;
-    lut[i * 3 + 2] = b;
+/** 256-entry colour lookup table mapping additive overlap intensity (0..255) to RGBA. */
+const HEAT_RGBA_LUT: Uint8Array = (() => {
+  const lut = new Uint8Array(256 * 4);
+  for (let v = 1; v < 256; v++) {
+    const count = v / OVERLAP_STEP;
+    const heat = densityValue(count);
+    const [r, g, b] = heatColor(heat);
+    // Smooth anti-aliased edge ramp for v < OVERLAP_STEP; crisp opaque filament for full strokes
+    const alpha =
+      v < OVERLAP_STEP
+        ? Math.round((v / OVERLAP_STEP) * 228)
+        : Math.min(255, Math.round(230 + heat * 25));
+    lut[v * 4] = r;
+    lut[v * 4 + 1] = g;
+    lut[v * 4 + 2] = b;
+    lut[v * 4 + 3] = alpha;
   }
   return lut;
 })();
 
-/**
- * Builds the soft halo from the overlap grid instead of stroking every route.
- *
- * A bloom is the one part of the render that wants a blur anyway, and reading it from
- * the grid makes its cost a fixed few hundred thousand cells no matter how many routes
- * were exported. Stroking a wide halo per route instead scales with routes × brush area
- * and is what left large exports unresponsive for half a minute.
- */
-function buildGlow(
-  counts: Uint16Array,
-  gridW: number,
-  gridH: number,
-  radiusX: number,
-  radiusY: number,
-): HTMLCanvasElement | null {
-  const total = counts.length;
-  const density = new Float32Array(total);
-  const cover = new Float32Array(total);
-  let hot = 0;
-  for (let i = 0; i < total; i++) {
-    const count = counts[i];
-    if (count > 0) {
-      density[i] = count;
-      cover[i] = 1;
-      hot++;
-    }
-  }
-  if (hot === 0) return null;
+/** Crisp CSS line width in screen pixels adapted to zoom level so streets stay razor-sharp. */
+function strokeWidthForZoom(zoom: number): number {
+  if (zoom <= 10) return 1.35;
+  if (zoom <= 12) return 1.75;
+  if (zoom <= 14) return 2.15;
+  if (zoom <= 16) return 2.6;
+  return 3.0;
+}
 
-  blurField(density, gridW, gridH, radiusX, radiusY);
-  blurField(cover, gridW, gridH, radiusX, radiusY);
-
-  const glow = document.createElement('canvas');
-  glow.width = gridW;
-  glow.height = gridH;
-  const ctx = glow.getContext('2d');
-  if (!ctx) return null;
-  const image = ctx.createImageData(gridW, gridH);
-  const { data } = image;
-  for (let i = 0; i < total; i++) {
-    // Normalised convolution: the blurred count over the blurred coverage is the local
-    // average overlap, so one route reads as one route instead of fading with the blur.
-    const weight = cover[i];
-    if (weight < 0.004) continue;
-    const value = densityValue(density[i] / weight);
-    const entry = Math.min(255, Math.round(value * 255)) * 3;
-    const at = i * 4;
-    data[at] = RAMP_LUT[entry];
-    data[at + 1] = RAMP_LUT[entry + 1];
-    data[at + 2] = RAMP_LUT[entry + 2];
-    data[at + 3] = Math.min(1, weight * 4) * 255;
-  }
-  ctx.putImageData(image, 0, 0);
-  return glow;
+/** Compute slightly padded viewport bounds clamped to valid Mercator latitude. */
+function viewportBounds(m: L.Map): HeatBounds {
+  const b = m.getBounds();
+  const s = b.getSouth();
+  const n = b.getNorth();
+  const w = b.getWest();
+  const e = b.getEast();
+  const dLat = (n - s) * VIEW_PAD;
+  const dLon = (e - w) * VIEW_PAD;
+  return {
+    south: Math.max(-MAX_MERCATOR_LAT, s - dLat),
+    north: Math.min(MAX_MERCATOR_LAT, n + dLat),
+    west: w - dLon,
+    east: e + dLon,
+  };
 }
 
 /**
- * Renders the line heat: count how many distinct routes touch each corridor, then draw
- * every segment in the ramp colour sampled from that count, with a soft glow underneath.
+ * Renders razor-sharp overlapping route polylines directly at the current map
+ * viewport resolution using GPU-accelerated additive overlap counting (`lighter`),
+ * then maps exact per-pixel overlap counts through the Strava-style fire ramp.
+ *
+ * Unlike a static world-bbox bitmap with box blur, every street and trail stays
+ * 1-2 screen pixels sharp at every zoom level — even when a runner has routes
+ * scattered across multiple countries.
  */
-function drawHeat(routes: SanitizedRoute[], bounds: HeatBounds): HTMLCanvasElement {
-  const nw = lonLatToWorld(bounds.north, bounds.west);
-  const se = lonLatToWorld(bounds.south, bounds.east);
-  const spanX = Math.max(MIN_SPAN, se.x - nw.x);
-  const spanY = Math.max(MIN_SPAN, se.y - nw.y);
-  const longestSpan = Math.max(spanX, spanY);
-
-  const tuning = renderTuning(routes.length);
-  const longSide = Math.min(
-    tuning.rasterLongSide,
-    Math.max(MIN_RASTER, Math.round(longestSpan * RASTER_SCALE)),
-  );
-  const width = Math.max(1, Math.round((longSide * spanX) / longestSpan));
-  const height = Math.max(1, Math.round((longSide * spanY) / longestSpan));
+function drawViewportHeat(
+  routes: PreparedRoute[],
+  view: HeatBounds,
+  cssW: number,
+  cssH: number,
+  zoom: number,
+): HTMLCanvasElement {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const maxLong = routes.length >= 800 ? 1536 : MAX_VIEW_RASTER;
+  const targetW = Math.max(1, Math.round(cssW * (1 + VIEW_PAD * 2) * dpr));
+  const targetH = Math.max(1, Math.round(cssH * (1 + VIEW_PAD * 2) * dpr));
+  const scaleDown = Math.min(1, maxLong / Math.max(targetW, targetH));
+  const width = Math.max(64, Math.round(targetW * scaleDown));
+  const height = Math.max(64, Math.round(targetH * scaleDown));
 
   const out = document.createElement('canvas');
   out.width = width;
   out.height = height;
-  const ctx = out.getContext('2d');
+  const ctx = out.getContext('2d', { willReadFrequently: true });
   if (!ctx) return out;
 
-  const projected = routes
-    .filter((route) => route.points.length >= 2)
-    .map((route) =>
-      route.points.map(([lat, lon]) =>
-        projectToCanvas(lat, lon, nw, spanX, spanY, width, height),
-      ),
-    );
-  if (projected.length === 0) return out;
+  const nw = lonLatToWorld(view.north, view.west);
+  const se = lonLatToWorld(view.south, view.east);
+  const spanX = Math.max(MIN_SPAN, se.x - nw.x);
+  const spanY = Math.max(MIN_SPAN, se.y - nw.y);
+  const scaleX = width / spanX;
+  const scaleY = height / spanY;
 
-  const gridW = Math.max(1, Math.round((GRID_SIZE * spanX) / longestSpan));
-  const gridH = Math.max(1, Math.round((GRID_SIZE * spanY) / longestSpan));
-  const counts = new Uint16Array(gridW * gridH);
-  const stamps = new Uint16Array(gridW * gridH);
-  const touched: number[] = [];
+  // Pixel-space stroke width matching crisp screen pixels
+  const pxScale = (width / Math.max(1, cssW * (1 + VIEW_PAD * 2)));
+  const lineWidth = Math.max(1.2, strokeWidthForZoom(zoom) * pxScale);
 
-  const cellIndex = (gx: number, gy: number): number => {
-    const x = gx < 0 ? 0 : gx >= gridW ? gridW - 1 : gx;
-    const y = gy < 0 ? 0 : gy >= gridH ? gridH - 1 : gy;
-    return y * gridW + x;
-  };
-  const mark = (gx: number, gy: number, stamp: number): void => {
-    for (let oy = -GRID_RADIUS; oy <= GRID_RADIUS; oy++) {
-      for (let ox = -GRID_RADIUS; ox <= GRID_RADIUS; ox++) {
-        const index = cellIndex(gx + ox, gy + oy);
-        if (stamps[index] !== stamp) {
-          stamps[index] = stamp;
-          touched.push(index);
-        }
-      }
-    }
-  };
+  // Start opaque black so Canvas premultiplied alpha never amplifies anti-aliased edges
+  // during getImageData() un-premultiplication. Zero-count pixels become transparent below.
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, width, height);
 
-  // Pass 1: count each route at most once per corridor cell.
-  for (let r = 0; r < projected.length; r++) {
-    const stamp = r + 1;
-    const points = projected[r];
-    for (let i = 1; i < points.length; i++) {
-      const [x0, y0] = points[i - 1];
-      const [x1, y1] = points[i];
-      const gx0 = (x0 / width) * (gridW - 1);
-      const gy0 = (y0 / height) * (gridH - 1);
-      const dx = (x1 / width) * (gridW - 1) - gx0;
-      const dy = (y1 / height) * (gridH - 1) - gy0;
-      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        mark(Math.round(gx0 + dx * t), Math.round(gy0 + dy * t), stamp);
-      }
-    }
-    for (const index of touched) counts[index] += 1;
-    touched.length = 0;
-  }
-
-  // Pass 2: bucket each segment piece by the overlap count at its midpoint.
-  const paths = Array.from({ length: HEAT_LEVELS }, () => new Path2D());
-  const sample = (x: number, y: number): number => {
-    const gx = Math.round((x / width) * (gridW - 1));
-    const gy = Math.round((y / height) * (gridH - 1));
-    return counts[cellIndex(gx, gy)];
-  };
-
-  for (const points of projected) {
-    // Merge consecutive pieces in the same colour bucket into one subpath. Every
-    // subpath pays for two round caps when stroked, and the caps dominate the cost on
-    // large exports: one subpath per 8 px piece means hundreds of thousands of them.
-    let run: Path2D | null = null;
-    let runLevel = -1;
-    for (let i = 1; i < points.length; i++) {
-      const [x0, y0] = points[i - 1];
-      const [x1, y1] = points[i];
-      const pieces = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / CHUNK_PX));
-      for (let p = 0; p < pieces; p++) {
-        const t0 = p / pieces;
-        const t1 = (p + 1) / pieces;
-        const ax = x0 + (x1 - x0) * t0;
-        const ay = y0 + (y1 - y0) * t0;
-        const bx = x0 + (x1 - x0) * t1;
-        const by = y0 + (y1 - y0) * t1;
-        const count = sample((ax + bx) / 2, (ay + by) / 2);
-        const level = Math.min(
-          HEAT_LEVELS - 1,
-          Math.floor(densityValue(count) * HEAT_LEVELS),
-        );
-        if (level !== runLevel) {
-          run = paths[level];
-          runLevel = level;
-          run.moveTo(ax, ay);
-        }
-        if (run) run.lineTo(bx, by);
-      }
-    }
-  }
-
-  const colour = (level: number): string => {
-    const [r, g, b] = heatColor((level + 0.5) / HEAT_LEVELS);
-    return `rgb(${r}, ${g}, ${b})`;
-  };
-  // Scale with the raster so the on-screen weight stays constant: the overlay is drawn
-  // at the tuned long side (≤2048 px) and Leaflet then fits it to the viewport.
-  const coreWidth = Math.min(8, Math.max(2, longSide / 280));
-
-  // Glow is derived from the overlap grid and composited once. Stroking a wide halo
-  // per route costs time proportional to routes × brush area, while the grid is a
-  // fixed-size blur no matter how many routes there are. The blur radius is kept small
-  // so the light stays on the lines rather than spreading into a radial bloom.
-  const spreadPx = Math.max(2, coreWidth * GLOW_SPREAD);
-  const glow = buildGlow(
-    counts,
-    gridW,
-    gridH,
-    Math.max(1, Math.round(spreadPx / (width / gridW))),
-    Math.max(1, Math.round(spreadPx / (height / gridH))),
-  );
-  if (glow) {
-    ctx.save();
-    // Composited once at low alpha so overlapping routes cannot accumulate the halo into
-    // an opaque slab; the core underneath still carries density through its colour.
-    ctx.globalAlpha = GLOW_ALPHA;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(glow, 0, 0, width, height);
-    ctx.restore();
-  }
-
-  ctx.lineCap = tuning.lineCap;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = `rgb(${OVERLAP_STEP}, ${OVERLAP_STEP}, ${OVERLAP_STEP})`;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = coreWidth;
-  for (let level = 0; level < HEAT_LEVELS; level++) {
-    ctx.strokeStyle = colour(level);
-    ctx.stroke(paths[level]);
+
+  // Screen-space decimation threshold (skip sub-pixel micro-segments when zoomed out)
+  const minStepSq = 0.65 * 0.65;
+  let drawn = 0;
+
+  for (let r = 0; r < routes.length; r++) {
+    const route = routes[r];
+    if (!boundsIntersect(route.bounds, view)) continue;
+
+    const wCoords = route.world;
+    const nPts = wCoords.length >> 1;
+    if (nPts < 2) continue;
+
+    ctx.beginPath();
+    let prevX = (wCoords[0] - nw.x) * scaleX;
+    let prevY = (wCoords[1] - nw.y) * scaleY;
+    ctx.moveTo(prevX, prevY);
+
+    for (let i = 1; i < nPts; i++) {
+      const x = (wCoords[i * 2] - nw.x) * scaleX;
+      const y = (wCoords[i * 2 + 1] - nw.y) * scaleY;
+      const dx = x - prevX;
+      const dy = y - prevY;
+      if (i < nPts - 1 && dx * dx + dy * dy < minStepSq) continue;
+      ctx.lineTo(x, y);
+      prevX = x;
+      prevY = y;
+    }
+    ctx.stroke();
+    drawn++;
   }
+
+  if (drawn === 0) {
+    ctx.clearRect(0, 0, width, height);
+    return out;
+  }
+
+  // Colorize exact per-pixel overlap counts via LUT in one tight pass
+  const img = ctx.getImageData(0, 0, width, height);
+  const data = img.data;
+  const len = data.length;
+  for (let i = 0; i < len; i += 4) {
+    const v = data[i];
+    if (v === 0) {
+      data[i + 3] = 0;
+      continue;
+    }
+    const lutAt = v * 4;
+    data[i] = HEAT_RGBA_LUT[lutAt];
+    data[i + 1] = HEAT_RGBA_LUT[lutAt + 1];
+    data[i + 2] = HEAT_RGBA_LUT[lutAt + 2];
+    data[i + 3] = HEAT_RGBA_LUT[lutAt + 3];
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.putImageData(img, 0, 0);
 
   return out;
 }
 
-/** Rasterises `routes` and swaps the image overlay in, ignoring stale renders. */
-function updateHeat(routes: SanitizedRoute[], bounds: HeatBounds): void {
-  const token = ++renderToken;
-  const boundsLatLng = L.latLngBounds(
-    [bounds.south, bounds.west],
-    [bounds.north, bounds.east],
-  );
-  // This render is now the target "Fit routes" zooms to; a chip change lands here too.
-  currentFitBounds = boundsLatLng;
+/** Rasterises the current viewport and swaps the crisp overlay in, ignoring stale renders. */
+function updateHeat(routes: PreparedRoute[], fitBounds?: HeatBounds | null): void {
+  if (fitBounds) {
+    currentFitBounds = L.latLngBounds(
+      [fitBounds.south, fitBounds.west],
+      [fitBounds.north, fitBounds.east],
+    );
+  }
+  activePrepared = routes;
+  if (!map) return;
 
-  // Show the status chip synchronously, then defer the heavy raster work by two
-  // frames so the chip can paint before the main thread blocks.
+  const token = ++renderToken;
   setRendering(true);
   cancelRenderFrames();
+
   renderFrames.push(
     requestAnimationFrame(() => {
       renderFrames.push(
         requestAnimationFrame(() => {
           renderFrames = [];
-          // Superseded by a newer render, or the map was torn down: drop this one.
-          // A newer render owns the chip; teardown clears it via `destroyHeatmap`.
           if (token !== renderToken || !map) return;
 
-          drawHeat(routes, bounds).toBlob((blob) => {
-            // A newer render (or a teardown) finished first: drop this one.
+          const size = map.getSize();
+          if (size.x <= 0 || size.y <= 0) {
+            setRendering(false);
+            return;
+          }
+          const view = viewportBounds(map);
+          const overlayBounds = L.latLngBounds(
+            [view.south, view.west],
+            [view.north, view.east],
+          );
+          const canvas = drawViewportHeat(activePrepared, view, size.x, size.y, map.getZoom());
+
+          canvas.toBlob((blob) => {
             if (token !== renderToken || !map) return;
             if (!blob) {
               setRendering(false);
@@ -450,7 +347,7 @@ function updateHeat(routes: SanitizedRoute[], bounds: HeatBounds): void {
             }
             if (blobUrl) URL.revokeObjectURL(blobUrl);
             blobUrl = url;
-            overlay = L.imageOverlay(url, boundsLatLng, {
+            overlay = L.imageOverlay(url, overlayBounds, {
               opacity: prefs.opacity,
               interactive: false,
               className: 'heatmap-overlay',
@@ -467,7 +364,6 @@ function updateHeat(routes: SanitizedRoute[], bounds: HeatBounds): void {
 /** Builds the Esri dark tile layer and reveals the offline note after repeated tile errors. */
 function buildTiles(): L.TileLayer {
   const layer = L.tileLayer(TILE_URL, {
-    // Esri serves World Dark Gray Canvas up to z16; Leaflet upscales beyond that.
     maxNativeZoom: 16,
     maxZoom: 18,
     attribution: TILE_ATTRIBUTION,
@@ -484,8 +380,8 @@ function buildTiles(): L.TileLayer {
   return layer;
 }
 
-/** Creates the Leaflet map, its controls, tiles, and the first heat render. */
-function initMap(host: HTMLElement, routes: SanitizedRoute[], bounds: HeatBounds): void {
+/** Creates the Leaflet map, controls, tiles, and binds crisp viewport redraws on pan/zoom. */
+function initMap(host: HTMLElement, routes: PreparedRoute[], bounds: HeatBounds): void {
   map = L.map(host, {
     zoomControl: false,
     attributionControl: true,
@@ -499,24 +395,28 @@ function initMap(host: HTMLElement, routes: SanitizedRoute[], bounds: HeatBounds
     [bounds.south, bounds.west],
     [bounds.north, bounds.east],
   );
+  currentFitBounds = boundsLatLng;
+  activePrepared = routes;
+
   const size = map.getSize();
-  // Keep the viewport the user left on unless it no longer overlaps the heat (or
-  // there is none yet), in which case fit the routes fresh.
   if (savedView && !shouldRefit(savedView, bounds, { width: size.x, height: size.y })) {
     map.setView(savedView.center, savedView.zoom);
   } else {
-    map.fitBounds(boundsLatLng);
+    map.fitBounds(boundsLatLng, { padding: [24, 24] });
   }
 
-  // Track the settled viewport so the next tab render can restore it.
+  // Re-render razor-sharp routes for the new viewport whenever the user finishes panning/zooming.
   map.on('moveend', () => {
     if (!map) return;
     const centre = map.getCenter();
     savedView = { center: [centre.lat, centre.lng], zoom: map.getZoom() };
+    if (activePrepared.length > 0) updateHeat(activePrepared);
   });
 
-  // Zoom is added first so the Fit button stacks above it in the bottom-right corner
-  // (Leaflet renders later controls higher within a corner).
+  map.on('resize', () => {
+    if (map && activePrepared.length > 0) updateHeat(activePrepared);
+  });
+
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
   const fitControl = new L.Control({ position: 'bottomright' });
@@ -530,7 +430,7 @@ function initMap(host: HTMLElement, routes: SanitizedRoute[], bounds: HeatBounds
     button.setAttribute('aria-label', t('heatmap_fit'));
     L.DomEvent.disableClickPropagation(button);
     button.addEventListener('click', () => {
-      if (currentFitBounds) map?.fitBounds(currentFitBounds);
+      if (currentFitBounds) map?.fitBounds(currentFitBounds, { padding: [24, 24] });
     });
     return button;
   };
@@ -543,15 +443,12 @@ function initMap(host: HTMLElement, routes: SanitizedRoute[], bounds: HeatBounds
 }
 
 export function renderHeatmapTab(acts: Activity[]): HTMLElement {
-  // Start from a clean slate; `destroyHeatmap` keeps `savedView` so the viewport can
-  // be restored once the map is rebuilt below.
   destroyHeatmap();
   prefs = loadPrefs();
   const routes = sanitizeRoutes(acts);
+  const preparedAll = prepareRoutes(routes);
   const types = sportTypesFromRoutes(routes);
 
-  // Drop persisted sports that no longer exist, otherwise a stale filter would hide
-  // every route with no indication why.
   const known = new Set(types.map((sport) => sport.type));
   const pruned = prefs.sports.filter((sport) => known.has(sport));
   if (pruned.length !== prefs.sports.length) {
@@ -674,10 +571,16 @@ export function renderHeatmapTab(acts: Activity[]): HTMLElement {
     count.textContent = n === 1 ? t('heatmap_routes_one') : t('heatmap_routes_many', { n });
   }
 
-  function visibleRoutes(): SanitizedRoute[] {
+  function visibleSanitized(): SanitizedRoute[] {
     return prefs.sports.length === 0
       ? routes
       : routes.filter((route) => prefs.sports.includes(route.type));
+  }
+
+  function visiblePrepared(): PreparedRoute[] {
+    return prefs.sports.length === 0
+      ? preparedAll
+      : preparedAll.filter((route) => prefs.sports.includes(route.type));
   }
 
   function syncChips(): void {
@@ -687,19 +590,18 @@ export function renderHeatmapTab(acts: Activity[]): HTMLElement {
     }
   }
 
-  // Recompute the count and heat overlay in place — the map and its viewport survive.
   function applyFilter(): void {
     syncChips();
-    const list = visibleRoutes();
-    setCount(list.length);
-    if (list.length === 0) {
+    const listSanitized = visibleSanitized();
+    const listPrepared = visiblePrepared();
+    setCount(listPrepared.length);
+    if (listPrepared.length === 0) {
       showEmpty();
-      // Bump the token so any in-flight render cannot re-add a stale overlay, and
-      // free the empty raster blob (its overlay is being removed below).
       cancelRenderFrames();
       renderToken += 1;
       setRendering(false);
       currentFitBounds = null;
+      activePrepared = [];
       if (map && overlay) {
         map.removeLayer(overlay);
         overlay = null;
@@ -712,8 +614,8 @@ export function renderHeatmapTab(acts: Activity[]): HTMLElement {
     }
     hideEmpty();
     if (!map) return;
-    const filteredBounds = computeHeatBounds(list);
-    if (filteredBounds) updateHeat(list, filteredBounds);
+    const filteredBounds = computeClusterBounds(listSanitized);
+    updateHeat(listPrepared, filteredBounds);
   }
 
   allChip.addEventListener('click', () => {
@@ -752,23 +654,23 @@ export function renderHeatmapTab(acts: Activity[]): HTMLElement {
   renderingEl = rendering;
   applyPrefs();
 
-  const initialRoutes = visibleRoutes();
+  const initialSanitized = visibleSanitized();
+  const initialPrepared = visiblePrepared();
   syncChips();
-  setCount(initialRoutes.length);
+  setCount(initialPrepared.length);
 
-  if (initialRoutes.length === 0) {
+  if (initialPrepared.length === 0) {
     field.classList.add('is-empty');
     showEmpty();
   }
 
-  if (initialRoutes.length > 0) {
-    const bounds = computeHeatBounds(initialRoutes);
+  if (initialPrepared.length > 0) {
+    const bounds = computeClusterBounds(initialSanitized);
     if (bounds) {
       pendingFrame = requestAnimationFrame(() => {
         pendingFrame = 0;
-        // The node can be detached again before the frame paints (fast tab switches).
         if (!field.isConnected) return;
-        initMap(field, initialRoutes, bounds);
+        initMap(field, initialPrepared, bounds);
       });
     }
   }
@@ -776,19 +678,14 @@ export function renderHeatmapTab(acts: Activity[]): HTMLElement {
   return tab;
 }
 
-/**
- * Detaches every live Leaflet object and frees the pending raster work. The saved viewport
- * is intentionally left intact so Task 5 can restore it across tab switches.
- */
 export function destroyHeatmap(): void {
   if (pendingFrame) {
     cancelAnimationFrame(pendingFrame);
     pendingFrame = 0;
   }
-  // Drop any frames queued for the deferred raster work.
   cancelRenderFrames();
-  // Invalidate any in-flight `toBlob` callback so it drops instead of drawing.
   renderToken += 1;
+  activePrepared = [];
 
   if (map) {
     map.remove();

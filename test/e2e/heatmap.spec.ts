@@ -314,13 +314,11 @@ test('a large export renders the heat without hanging', async ({ page }) => {
     )
     .toBeGreaterThan(0);
   expect((await overlayStats(page)).opaque).toBeGreaterThan(0);
-  // Route-count tuning must reach the renderer: 800+ routes drop to a 1024 px raster.
-  expect(await overlayLongSide(page)).toBe(1024);
+  // Viewport raster stays bounded and responsive even with 2,000 routes.
+  expect(await overlayLongSide(page)).toBeLessThanOrEqual(1536);
 });
 
-test('a small export keeps the full heat raster', async ({ page }) => {
-  // Guards the other side of the tier: under 400 routes the raster still caps at 2048,
-  // so route ends and zoomed detail stay as sharp as they were before the tuning.
+test('zooming in re-renders a crisp viewport overlay', async ({ page }) => {
   const files: Record<string, string> = {};
   const rows: string[] = [];
   const tracks: Array<Array<[number, number]>> = [
@@ -345,7 +343,14 @@ test('a small export keeps the full heat raster', async ({ page }) => {
 
   await importZip(page, files);
   await page.locator('[data-testid="nav-tab-heatmap"]').click();
-  await expect.poll(() => overlayLongSide(page)).toBe(2048);
+  await expect.poll(() => overlayLongSide(page)).toBeGreaterThan(500);
+  expect((await overlayStats(page)).opaque).toBeGreaterThan(0);
+
+  const beforeSrc = await page.locator('.heatmap-overlay').getAttribute('src');
+  await page.locator('.leaflet-control-zoom-in').click();
+  await expect
+    .poll(() => page.locator('.heatmap-overlay').getAttribute('src'))
+    .not.toBe(beforeSrc);
   expect((await overlayStats(page)).opaque).toBeGreaterThan(0);
 });
 

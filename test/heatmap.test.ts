@@ -6,7 +6,10 @@ import {
   MIN_SPAN_DEG,
   TILE_ATTRIBUTION,
   TILE_URL,
+  boundsIntersect,
+  computeClusterBounds,
   computeHeatBounds,
+  computeRouteBounds,
   densityValue,
   haversineKm,
   heatColor,
@@ -305,5 +308,44 @@ describe('renderTuning', () => {
 
   it('never exceeds the maximum raster', () => {
     expect(renderTuning(0).rasterLongSide).toBeLessThanOrEqual(MAX_RASTER);
+  });
+});
+
+describe('cluster bounds & viewport culling', () => {
+  it('fits home cluster when distant travel outliers exist', () => {
+    const acts: Activity[] = [];
+    // 8 Hong Kong routes
+    for (let i = 0; i < 8; i++) {
+      acts.push(
+        activity(`hk-${i}`, [
+          [22.28 + i * 0.005, 114.15],
+          [22.29 + i * 0.005, 114.18],
+        ]),
+      );
+    }
+    // 1 distant travel route in Tokyo (> 2800 km away)
+    acts.push(
+      activity('tokyo', [
+        [35.6762, 139.6503],
+        [35.685, 139.66],
+      ]),
+    );
+
+    const routes = sanitizeRoutes(acts);
+    const cluster = computeClusterBounds(routes)!;
+    // Cluster stays tight around Hong Kong instead of stretching to Tokyo
+    expect(cluster.north).toBeLessThan(23);
+    expect(cluster.east).toBeLessThan(115);
+  });
+
+  it('detects overlapping vs disjoint route bounding boxes', () => {
+    const hk = computeRouteBounds([
+      [22.28, 114.15],
+      [22.3, 114.18],
+    ]);
+    const hkView = { south: 22.2, north: 22.4, west: 114.0, east: 114.3 };
+    const tokyoView = { south: 35.5, north: 35.8, west: 139.5, east: 139.8 };
+    expect(boundsIntersect(hk, hkView)).toBe(true);
+    expect(boundsIntersect(hk, tokyoView)).toBe(false);
   });
 });

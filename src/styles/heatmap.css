@@ -343,6 +343,11 @@
   background-color: #07090c;
 }
 
+/* Crisp filament glow without blurring street-level route lines */
+.heatmap-overlay {
+  filter: drop-shadow(0 0 1.5px rgba(255, 136, 40, 0.35));
+}
+
 .heatmap-map .leaflet-bar {
   border: 1px solid rgba(226, 234, 248, 0.16) !important;
   border-radius: var(--shape-sm) !important;
