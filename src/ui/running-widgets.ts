@@ -116,15 +116,16 @@ export function renderFormGauge(tsb: number | null, ctl: number, atl: number): H
     />`;
   }).join('');
 
-  let needleSvg = '';
+  let markerSvg = '';
   if (tsb != null) {
     const angle = tsbToAngle(tsb);
-    const [nx, ny] = polar(cx, cy, r - 18, angle);
-    const [bx, by] = polar(cx, cy, 12, angle + 180);
-    needleSvg = `
-      <line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"
-        stroke="var(--fg)" stroke-width="3" stroke-linecap="round" class="gauge-needle" />
-      <circle cx="${cx}" cy="${cy}" r="6" fill="${activeZone!.color}" stroke="var(--surface-container-low)" stroke-width="2.5" />
+    const [mx, my] = polar(cx, cy, r, angle);
+    const [ix, iy] = polar(cx, cy, r - 18, angle);
+    markerSvg = `
+      <line x1="${ix.toFixed(1)}" y1="${iy.toFixed(1)}" x2="${mx.toFixed(1)}" y2="${my.toFixed(1)}"
+        stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round" opacity="0.85" />
+      <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="11" fill="${activeZone!.color}" opacity="0.28" />
+      <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="6.5" fill="var(--fg)" stroke="${activeZone!.color}" stroke-width="3" />
     `;
   }
 
@@ -134,15 +135,15 @@ export function renderFormGauge(tsb: number | null, ctl: number, atl: number): H
 
   el.innerHTML = `
     <div class="chart-head">
-      <h3>Form Readiness</h3>
+      <h3 class="has-ico"><span class="sec-ico">${icon('gauge', 15)}</span>Form Readiness</h3>
       ${activeZone ? `<span class="kpi-badge" style="background:color-mix(in srgb, ${activeZone.color} 18%, transparent);color:${activeZone.color}">${esc(activeZone.label)}</span>` : ''}
     </div>
     <div class="gauge-wrap">
       <svg viewBox="0 0 260 132" class="gauge-svg" role="img" aria-label="Form readiness gauge: TSB ${tsbText}">
         ${segmentsSvg}
-        ${needleSvg}
-        <text x="${cx}" y="${cy - 22}" text-anchor="middle" class="gauge-val">${tsbText}</text>
-        <text x="${cx}" y="${cy - 4}" text-anchor="middle" class="gauge-sub">TSB FORM</text>
+        ${markerSvg}
+        <text x="${cx}" y="${cy - 18}" text-anchor="middle" class="gauge-val">${tsbText}</text>
+        <text x="${cx}" y="${cy + 2}" text-anchor="middle" class="gauge-sub">TSB FORM</text>
         <text x="26" y="128" text-anchor="start" class="gauge-bound">-35</text>
         <text x="234" y="128" text-anchor="end" class="gauge-bound">+30</text>
       </svg>
@@ -208,7 +209,7 @@ export function renderTrackGoalCard(
 
   el.innerHTML = `
     <div class="chart-head">
-      <h3>Weekly Track</h3>
+      <h3 class="has-ico"><span class="sec-ico">${icon('runner', 15)}</span>Weekly Track</h3>
       ${editBtn}
     </div>
     <div class="track-wrap">

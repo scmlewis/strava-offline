@@ -231,7 +231,10 @@
 }
 
 .tb-preset-pill {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
   border-radius: var(--shape-full);
   border: 1px solid var(--outline);
   background: var(--surface-container);
@@ -244,7 +247,15 @@
     border-color 0.14s ease,
     background 0.14s ease,
     color 0.14s ease,
-    transform 0.1s ease;
+    transform 0.12s ease;
+}
+
+.tb-preset-pill .icon {
+  opacity: 0.78;
+}
+
+.tb-preset-pill.active .icon {
+  opacity: 1;
 }
 
 .tb-preset-pill:hover {

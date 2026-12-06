@@ -2,7 +2,7 @@ import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import type { Activity, Units, Goals, Preferences } from './types';
 import { loadZones, zoneBpm, zoneForHr, type ZonesConfig } from './zones';
-import { icon } from '../icons';
+import { icon, type IconName } from '../icons';
 import { t } from '../i18n';
 import {
   computeSummary,
@@ -197,25 +197,42 @@ function plotOpts(
   };
 }
 
-function section(title: string, rightHtml = ''): HTMLElement {
+function sportIcon(type: string | null | undefined): IconName {
+  if (/run/i.test(type || '')) return 'runner';
+  if (/ride|bike|cycl/i.test(type || '')) return 'bike';
+  return 'activity';
+}
+
+function sportChipHtml(type: string | null | undefined): string {
+  const label = type || 'Activity';
+  const isRun = /run/i.test(label);
+  return `<span class="type-chip${isRun ? ' type-chip-run' : ''}">${icon(sportIcon(label), 12)}<span>${esc(label)}</span></span>`;
+}
+
+function section(title: string, rightHtml = '', iconName?: IconName): HTMLElement {
   const el = document.createElement('div');
   el.className = 'chart-wrap';
+  const titleInner = iconName
+    ? `<span class="sec-ico">${icon(iconName, 15)}</span><span>${esc(title)}</span>`
+    : esc(title);
+  const hCls = iconName ? ' class="has-ico"' : '';
   if (rightHtml) {
     const head = document.createElement('div');
     head.className = 'chart-head';
-    head.innerHTML = `<h3>${esc(title)}</h3>${rightHtml}`;
+    head.innerHTML = `<h3${hCls}>${titleInner}</h3>${rightHtml}`;
     el.appendChild(head);
   } else {
     const h = document.createElement('h3');
-    h.textContent = title;
+    if (iconName) h.className = 'has-ico';
+    h.innerHTML = titleInner;
     el.appendChild(h);
   }
   return el;
 }
 
-function emptyChartBox(title: string, message: string): HTMLElement {
-  const el = section(title);
-  el.innerHTML += `<div class="chart-empty">${icon('activity', 22)}<span>${esc(message)}</span></div>`;
+function emptyChartBox(title: string, message: string, iconName: IconName = 'activity'): HTMLElement {
+  const el = section(title, '', iconName);
+  el.innerHTML += `<div class="chart-empty">${icon(iconName, 22)}<span>${esc(message)}</span></div>`;
   return el;
 }
 
@@ -241,23 +258,30 @@ function renderCoachNote(acts: Activity[]): HTMLElement {
     const formLabel =
       tsb > 5 ? t('form_fresh') : tsb < -10 ? t('form_fatigued') : t('form_optimal');
     const tone = tsb < -10 ? 'danger' : tsb > 5 ? 'ok' : 'neutral';
-    badgeHtml = `<span class="kpi-badge kpi-badge-${tone}">${esc(formLabel)} · TSB ${tsb.toFixed(0)}</span>`;
+    badgeHtml = `<span class="kpi-badge kpi-badge-${tone}">${icon('zap', 11)} ${esc(formLabel)} · TSB ${tsb.toFixed(0)}</span>`;
   }
 
+  const artSvg = `<svg class="coach-art" viewBox="0 0 420 130" fill="none" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <path d="M20 112 L88 86 L142 98 L205 56 L262 72 L328 32 L385 48 L420 26 L420 130 L20 130 Z" fill="var(--accent)" fill-opacity="0.06"/>
+    <path d="M20 112 L88 86 L142 98 L205 56 L262 72 L328 32 L385 48 L420 26" stroke="var(--accent)" stroke-width="1.6" stroke-opacity="0.32" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="328" cy="32" r="3.5" fill="var(--accent)" fill-opacity="0.65"/>
+    <circle cx="205" cy="56" r="2.5" fill="#fbbf24" fill-opacity="0.6"/>
+  </svg>`;
+
   if ('empty' in out) {
-    el.innerHTML = `<div class="coach-note-head"><p class="coach-kicker">COACH'S NOTE</p></div>
+    el.innerHTML = `${artSvg}<div class="coach-inner"><div class="coach-note-head"><p class="coach-kicker">${icon('sparkles', 13)} COACH'S NOTE</p></div>
       <h3 class="coach-headline">Too early to read.</h3>
-      <p class="coach-body">${esc(out.empty)}</p>`;
+      <p class="coach-body">${esc(out.empty)}</p></div>`;
     return el;
   }
-  el.innerHTML = `<div class="coach-note-head">
-      <p class="coach-kicker">WEEK ${out.week} · COACH'S NOTE</p>
+  el.innerHTML = `${artSvg}<div class="coach-inner"><div class="coach-note-head">
+      <p class="coach-kicker">${icon('sparkles', 13)} WEEK ${out.week} · COACH'S NOTE</p>
       ${badgeHtml}
     </div>
     <h3 class="coach-headline">${esc(out.headline)}</h3>
     <p class="coach-body">${esc(out.body)}</p>
     ${out.focus ? `<p class="coach-focus">${icon('target', 14)} Focus: ${esc(out.focus)}</p>` : ''}
-    ${out.secondary ? `<p class="coach-secondary">${esc(out.secondary)}</p>` : ''}`;
+    ${out.secondary ? `<p class="coach-secondary">${esc(out.secondary)}</p>` : ''}</div>`;
   return el;
 }
 
@@ -310,6 +334,7 @@ function renderCards(acts: Activity[]): HTMLElement {
       value: fmtDistance(s.totalDistanceKm),
       sub: s.avgDistanceKm ? `${t('card_avg')} ${fmtDistance(s.avgDistanceKm)} / activity` : undefined,
       accent: emerald,
+      iconName: 'footprints',
     }),
   ];
 
@@ -323,6 +348,7 @@ function renderCards(acts: Activity[]): HTMLElement {
         value: tsb > 0 ? `+${tsb.toFixed(0)}` : tsb.toFixed(0),
         sub: `${t('card_ctl')} ${ctl.toFixed(0)} · Fitness index`,
         accent: tsb < -10 ? danger : emerald,
+        iconName: 'gauge',
         badge: { text: formLabel, tone },
       }),
     );
@@ -332,6 +358,7 @@ function renderCards(acts: Activity[]): HTMLElement {
         label: t('card_form'),
         value: '—',
         sub: 'Needs HR or distance data',
+        iconName: 'gauge',
       }),
     );
   }
@@ -344,6 +371,7 @@ function renderCards(acts: Activity[]): HTMLElement {
         value: `${easy.pct.toFixed(0)}%`,
         sub: `Target ${goals.easyPct}% · ${easy.basis === 'histogram' ? t('basis_histogram') : t('basis_avg')}`,
         accent: ok ? emerald : warn,
+        iconName: 'heart',
         badge: { text: ok ? t('goal_met') : t('goal_unmet'), tone: ok ? 'ok' : 'warn' },
         progressPct: easy.pct,
       }),
@@ -354,6 +382,7 @@ function renderCards(acts: Activity[]): HTMLElement {
         label: t('card_easy_pct'),
         value: '—',
         sub: 'Import activities with HR',
+        iconName: 'heart',
       }),
     );
   }
@@ -363,17 +392,19 @@ function renderCards(acts: Activity[]): HTMLElement {
       label: t('card_moving_time'),
       value: fmtHours(s.totalMovingHours),
       sub: `${s.count} logged ${s.count === 1 ? 'session' : 'sessions'}`,
+      iconName: 'clock',
     }),
   );
 
   const secondaryCards: string[] = [
-    card(t('card_activities'), String(s.count), undefined, emerald, true),
+    card(t('card_activities'), String(s.count), undefined, emerald, true, 'runner'),
     card(
       t('card_total_elev'),
       s.totalElevM ? fmtElev(s.totalElevM) : '—',
       undefined,
-      undefined,
+      warn,
       true,
+      'mountain',
     ),
   ];
 
@@ -389,6 +420,7 @@ function renderCards(acts: Activity[]): HTMLElement {
         undefined,
         undefined,
         true,
+        'calendar',
       ),
     );
   }
@@ -404,7 +436,7 @@ function renderCards(acts: Activity[]): HTMLElement {
 
 function renderHeatmap(acts: Activity[]): HTMLElement {
   const daily = computeDailyVolume(acts);
-  const el = section(t('training_calendar'));
+  const el = section(t('training_calendar'), '', 'calendar');
   if (daily.length === 0) {
     el.innerHTML += `<p class="hint">${t('import_to_show')}</p>`;
     return el;
@@ -563,9 +595,8 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
               a.distanceKm && a.movingTimeMin
                 ? `${fmtPaceMin((a.movingTimeMin * 60) / a.distanceKm)} ${units.pace}`
                 : '—';
-            const isRun = /run/i.test(a.type || '');
             return `<button type="button" class="hm-insp-item" data-open-act="${esc(a.id)}">
-              <span class="type-chip${isRun ? ' type-chip-run' : ''}">${esc(a.type || 'Run')}</span>
+              ${sportChipHtml(a.type)}
               <span class="hm-insp-name">${esc(a.name || a.type || 'Activity')}</span>
               <span class="hm-insp-metrics">${fmtDistance(a.distanceKm)} · ${pace}${a.avgHr != null ? ` · ${Math.round(a.avgHr)} bpm` : ''}</span>
             </button>`;
@@ -612,7 +643,11 @@ function renderWeekly(acts: Activity[]): HTMLElement {
   const color = cssVar('--chart-ctl', '#34d399');
   const xs = vol.map((w) => new Date(w.week + 'T00:00:00Z').getTime());
   const ys = vol.map((w) => +(toDist(w.distanceKm) ?? 0).toFixed(1));
-  const el = section(title, chartLegendHtml([{ label: `Distance (${units.dist})`, color }]));
+  const el = section(
+    title,
+    chartLegendHtml([{ label: `Distance (${units.dist})`, color }]),
+    'trend-up',
+  );
   const host = document.createElement('div');
   el.appendChild(host);
   const opts = plotOpts(
@@ -649,6 +684,7 @@ function renderLoad(acts: Activity[]): HTMLElement {
       { label: 'ATL (Fatigue)', color: cAtl },
       { label: 'TSB (Form)', color: cTsb },
     ]),
+    'flame',
   );
   const host = document.createElement('div');
   el.appendChild(host);
@@ -687,7 +723,7 @@ function renderPace(acts: Activity[]): HTMLElement {
   const cPace = cssVar('--chart-pace', '#fbbf24');
   const xs = pts.map((p) => p.ts);
   const ys = pts.map((p) => +(p.paceMinPerKm ?? 0));
-  const el = section(title, chartLegendHtml([{ label: `Pace (${units.pace})`, color: cPace }]));
+  const el = section(title, chartLegendHtml([{ label: `Pace (${units.pace})`, color: cPace }]), 'runner');
   const host = document.createElement('div');
   el.appendChild(host);
   const opts = plotOpts(
@@ -709,7 +745,11 @@ function renderZonesTab(acts: Activity[]): HTMLElement {
   const dist = computeZoneDistribution(acts, currentCfg);
   const easy = computeEasy(acts, currentCfg, goals.easyZones);
 
-  const left = section(dist.basis === 'histogram' ? t('zones_by_time') : t('zones_by_activity'));
+  const left = section(
+    dist.basis === 'histogram' ? t('zones_by_time') : t('zones_by_activity'),
+    '',
+    'heart',
+  );
   const bar = document.createElement('div');
   bar.className = 'zone-bars';
   const items: Array<[number, number]> = [];
@@ -742,7 +782,7 @@ function renderZonesTab(acts: Activity[]): HTMLElement {
   const ok = easy.pct != null && easy.pct >= goals.easyPct * 0.9;
   right.innerHTML = `
     <div class="chart-head">
-      <h3>Polarized Balance</h3>
+      <h3 class="has-ico"><span class="sec-ico">${icon('target', 15)}</span>Polarized Balance</h3>
       <button type="button" class="chart-action-btn" data-open-zones>${icon('sliders', 13)} Edit zones</button>
     </div>
     <div>
@@ -775,7 +815,7 @@ function renderZonesTab(acts: Activity[]): HTMLElement {
 
 function renderRoutes(acts: Activity[]): HTMLElement {
   const withRoute = acts.filter((a) => a.route && a.route.length > 1);
-  const el = section(t('routes_shape', { n: withRoute.length }));
+  const el = section(t('routes_shape', { n: withRoute.length }), '', 'compass');
   if (withRoute.length === 0) {
     el.innerHTML += `<div class="chart-empty">${icon('map', 22)}<span>${esc(t('routes_hint'))}</span></div>`;
     return el;
@@ -803,11 +843,12 @@ function renderRoutes(acts: Activity[]): HTMLElement {
 
 function renderPRs(acts: Activity[]): HTMLElement {
   const prs = computePRs(acts);
-  const el = section(t('personal_records'));
+  const el = section(t('personal_records'), '', 'trophy');
+  const medalTones = ['#fbbf24', '#34d399', '#38bdf8', '#a78bfa'];
   const rows = prs
     .map(
-      (p) =>
-        `<tr><td>${esc(p.label)}</td><td class="num">${p.bestSec != null ? fmtPaceMin(p.bestSec) : '—'}</td><td class="num">${esc(p.date || '—')}</td></tr>`,
+      (p, i) =>
+        `<tr><td><span class="pr-dist-cell"><span class="pr-medal" style="color:${medalTones[i % medalTones.length]}">${icon('award', 14)}</span>${esc(p.label)}</span></td><td class="num">${p.bestSec != null ? fmtPaceMin(p.bestSec) : '—'}</td><td class="num">${esc(p.date || '—')}</td></tr>`,
     )
     .join('');
   el.innerHTML += `<div class="table-scroll"><table class="act-table">
@@ -818,7 +859,7 @@ function renderPRs(acts: Activity[]): HTMLElement {
 
 function renderRiegel(acts: Activity[]): HTMLElement {
   const preds = computeRiegel(acts, goals.riegelExp);
-  const el = section(t('race_predictions'));
+  const el = section(t('race_predictions'), '', 'trend-up');
   const rows = preds
     .map(
       (p) =>
@@ -833,7 +874,7 @@ function renderRiegel(acts: Activity[]): HTMLElement {
 
 function renderVO2(acts: Activity[]): HTMLElement {
   const r = computeVO2max(acts);
-  const el = section(t('vo2max'));
+  const el = section(t('vo2max'), '', 'star');
   if (r.vdot == null) {
     el.innerHTML += `<div class="chart-empty">${icon('star', 22)}<span>${esc(t('vo2need'))}</span></div>`;
     return el;
@@ -859,7 +900,7 @@ function renderVO2(acts: Activity[]): HTMLElement {
 
 function renderClimb(acts: Activity[]): HTMLElement {
   const scores = computeClimbScore(acts);
-  const el = section(t('climb_score', { n: scores.length }));
+  const el = section(t('climb_score', { n: scores.length }), '', 'mountain');
   if (scores.length === 0) {
     el.innerHTML += `<div class="chart-empty">${icon('mountain', 22)}<span>${esc(t('climb_need'))}</span></div>`;
     return el;
@@ -881,11 +922,19 @@ function renderClimb(acts: Activity[]): HTMLElement {
 function renderStreakBar(acts: Activity[]): HTMLElement {
   const s = computeStreaks(acts);
   const el = document.createElement('div');
-  el.className = 'chart-wrap';
-  el.innerHTML = `<h3>${t('streak_title')}</h3>
+  el.className = 'chart-wrap streak-card';
+  el.innerHTML = `<h3 class="has-ico"><span class="sec-ico">${icon('flame', 15)}</span>${t('streak_title')}</h3>
     <div class="streak-row">
-      <div class="streak-box"><div class="streak-num">${s.current}</div><div class="streak-lbl">${t('streak_current')}</div></div>
-      <div class="streak-box"><div class="streak-num">${s.longest}</div><div class="streak-lbl">${t('streak_longest')}</div></div>
+      <div class="streak-box streak-box-current${s.current > 0 ? ' is-active' : ''}">
+        <span class="streak-ico streak-ico-flame">${icon('flame', 18)}</span>
+        <div class="streak-num">${s.current}</div>
+        <div class="streak-lbl">${t('streak_current')}</div>
+      </div>
+      <div class="streak-box streak-box-best">
+        <span class="streak-ico streak-ico-trophy">${icon('trophy', 18)}</span>
+        <div class="streak-num">${s.longest}</div>
+        <div class="streak-lbl">${t('streak_longest')}</div>
+      </div>
     </div>`;
   return el;
 }
@@ -987,14 +1036,13 @@ export function openActivityDetail(id: string): void {
 
   const hasRoute = Boolean(a.route && a.route.length > 1);
   let routePlayer: RoutePlayerHandle | null = null;
-  const isRun = /run/i.test(a.type || '');
 
   overlay.innerHTML = `
     <div class="modal detail detail-drawer" role="dialog" aria-modal="true" aria-label="${esc(a.name || t('activity'))}">
       <div class="drawer-header">
         <div class="drawer-title-group">
           <div class="drawer-meta-row">
-            <span class="type-chip${isRun ? ' type-chip-run' : ''}">${esc(a.type || 'Activity')}</span>
+            ${sportChipHtml(a.type)}
             <span class="drawer-date">${esc(a.date || '')}</span>
           </div>
           <h2>${esc(a.name || a.type || t('activity'))}</h2>
@@ -1074,7 +1122,7 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
   const totalPages = Math.max(1, Math.ceil(acts.length / PAGE));
   if (ctx.page >= totalPages) ctx.page = totalPages - 1;
   if (ctx.page < 0) ctx.page = 0;
-  const el = section(t('activity_log', { n: acts.length }));
+  const el = section(t('activity_log', { n: acts.length }), '', 'list');
   const sorted = acts.slice().sort((a, b) => {
     const va = sortVal(a, ctx.sortKey);
     const vb = sortVal(b, ctx.sortKey);
@@ -1093,11 +1141,10 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
     .map((a) => {
       const tss = activityTSS(a, currentCfg);
       const paceSec = a.distanceKm && a.movingTimeMin ? (a.movingTimeMin * 60) / a.distanceKm : null;
-      const isRun = /run/i.test(a.type || '');
       return `<tr data-act-id="${esc(a.id)}" class="act-row">
         <td class="col-date num">${a.date}</td>
         <td class="col-name">${esc(a.name || '—')}</td>
-        <td class="col-type"><span class="type-chip${isRun ? ' type-chip-run' : ''}">${esc(a.type || '—')}</span></td>
+        <td class="col-type">${sportChipHtml(a.type)}</td>
         <td class="col-metric num" data-label="Dist">${fmtDistance(a.distanceKm)}</td>
         <td class="col-metric num" data-label="Pace">${paceSec != null ? fmtPaceMin(paceSec) : '—'}</td>
         <td class="col-metric num" data-label="Time">${a.movingTimeMin ? a.movingTimeMin.toFixed(0) + ' ' + t('unit_min') : '—'}</td>

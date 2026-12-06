@@ -56,7 +56,8 @@
 }
 
 .card:hover {
-  border-color: var(--outline-strong);
+  border-color: color-mix(in srgb, var(--card-accent, var(--accent)) 42%, var(--outline-strong));
+  transform: translateY(-2px);
   box-shadow: var(--card-highlight), var(--elevation-2);
 }
 
@@ -64,14 +65,72 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 112px;
+  min-height: 118px;
+  background:
+    radial-gradient(220px 120px at 100% 0%, color-mix(in srgb, var(--card-accent, var(--accent)) 11%, transparent), transparent 72%),
+    var(--surface-container-low);
 }
 
 .kpi-head {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.kpi-label-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.kpi-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--shape-sm);
+  background: color-mix(in srgb, var(--card-accent, var(--accent)) 15%, transparent);
+  color: var(--card-accent, var(--accent));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.kpi-ico-sm {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--shape-xs);
+}
+
+.kpi-watermark {
+  position: absolute;
+  right: -6px;
+  bottom: -10px;
+  color: var(--card-accent, var(--accent));
+  opacity: 0.065;
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.25s var(--ease-out), opacity 0.25s ease;
+}
+
+.kpi-watermark .icon {
+  width: 62px;
+  height: 62px;
+}
+
+.kpi-hero:hover .kpi-watermark {
+  opacity: 0.11;
+  transform: scale(1.06) rotate(-4deg);
+}
+
+.card-value,
+.card-sub,
+.kpi-bar {
+  position: relative;
+  z-index: 1;
 }
 
 .card-label {
@@ -222,6 +281,22 @@
   flex: none;
 }
 
+.chart-wrap h3.has-ico::before {
+  display: none;
+}
+
+.sec-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--shape-sm);
+  background: var(--primary-container);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
 .chart-legend {
   display: inline-flex;
   align-items: center;
@@ -294,10 +369,28 @@
 
 /* ---- Coach's Note Hero ---- */
 .coach-note {
+  position: relative;
+  overflow: hidden;
   background:
-    radial-gradient(540px 240px at 95% 0%, rgba(52, 211, 153, 0.08), transparent 65%),
+    radial-gradient(560px 240px at 96% 0%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 65%),
     var(--surface-container-low);
   border-left: 3px solid var(--accent);
+}
+
+.coach-art {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 420px;
+  max-width: 65%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.coach-inner {
+  position: relative;
+  z-index: 1;
 }
 
 .coach-note-head {
@@ -310,6 +403,9 @@
 }
 
 .coach-note .coach-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   font-size: 0.7rem;
   font-weight: 700;
@@ -671,26 +767,75 @@
 }
 
 .streak-box {
+  position: relative;
+  overflow: hidden;
   flex: 1;
   background: var(--surface-container);
   border: 1px solid var(--outline);
   border-radius: var(--shape-md);
   padding: 16px 14px;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.16s var(--ease-out), border-color 0.16s ease;
+}
+
+.streak-box:hover {
+  transform: translateY(-2px);
+  border-color: var(--outline-strong);
+}
+
+.streak-box-current.is-active {
+  background:
+    radial-gradient(180px 90px at 50% 0%, rgba(251, 146, 60, 0.16), transparent 72%),
+    var(--surface-container);
+  border-color: rgba(251, 146, 60, 0.28);
+}
+
+.streak-box-best {
+  background:
+    radial-gradient(180px 90px at 50% 0%, rgba(251, 191, 36, 0.13), transparent 72%),
+    var(--surface-container);
+}
+
+.streak-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--shape-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.streak-ico-flame {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fb923c;
+}
+
+.streak-box-current.is-active .streak-ico-flame {
+  box-shadow: 0 0 14px rgba(251, 146, 60, 0.28);
+}
+
+.streak-ico-trophy {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
 }
 
 .streak-num {
   font-family: var(--font-mono);
   font-size: 1.9rem;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.1;
-  color: var(--accent);
+  color: var(--fg);
 }
 
 .streak-lbl {
   font-size: 0.74rem;
   color: var(--muted);
-  margin-top: 6px;
+  margin-top: 2px;
 }
 
 /* ---- HR Zones Two-Column Layout ---- */
@@ -871,7 +1016,8 @@
 .type-chip {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  gap: 5px;
+  padding: 3px 9px;
   border-radius: var(--shape-full);
   background: var(--surface-container-high);
   border: 1px solid var(--outline);
@@ -884,6 +1030,19 @@
   background: var(--primary-container);
   border-color: color-mix(in srgb, var(--primary) 26%, transparent);
   color: var(--accent);
+}
+
+.pr-dist-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.pr-medal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pager {
@@ -1159,6 +1318,9 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
+  background:
+    radial-gradient(280px 150px at 50% 0%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 72%),
+    var(--surface-container-low);
 }
 
 .gauge-wrap {
@@ -1247,6 +1409,34 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  background:
+    radial-gradient(280px 140px at 85% 0%, color-mix(in srgb, var(--primary) 11%, transparent), transparent 72%),
+    var(--surface-container-low);
+}
+
+/* Staggered card reveal on tab mount */
+.enter-active .kpi-primary-grid .card {
+  animation: kpiRise 0.32s var(--ease-out) both;
+}
+.enter-active .kpi-primary-grid .card:nth-child(2) {
+  animation-delay: 45ms;
+}
+.enter-active .kpi-primary-grid .card:nth-child(3) {
+  animation-delay: 90ms;
+}
+.enter-active .kpi-primary-grid .card:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+@keyframes kpiRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .track-wrap {

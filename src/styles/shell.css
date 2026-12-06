@@ -20,10 +20,12 @@ body {
 
 body {
   font-family: var(--font);
-  background:
-    radial-gradient(920px 460px at 78% -8%, rgba(52, 211, 153, 0.065), transparent 62%),
-    radial-gradient(640px 360px at 10% 8%, rgba(167, 139, 250, 0.03), transparent 58%),
-    var(--surface-dim);
+  background-color: var(--surface-dim);
+  background-image:
+    radial-gradient(960px 480px at 82% -6%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 62%),
+    radial-gradient(640px 380px at 8% 12%, rgba(167, 139, 250, 0.055), transparent 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320' fill='none'%3E%3Cpath d='M-20 70 C 60 35, 130 105, 220 65 C 275 40, 310 55, 340 70' stroke='%2394a3b8' stroke-opacity='0.055' stroke-width='1'/%3E%3Cpath d='M-20 155 C 70 120, 145 190, 235 148 C 285 125, 315 140, 340 155' stroke='%2394a3b8' stroke-opacity='0.045' stroke-width='1'/%3E%3Cpath d='M-20 245 C 85 210, 155 280, 250 238 C 295 218, 320 232, 340 245' stroke='%2394a3b8' stroke-opacity='0.05' stroke-width='1'/%3E%3Ccircle cx='160' cy='160' r='1.5' fill='%2394a3b8' fill-opacity='0.09'/%3E%3C/svg%3E");
+  background-attachment: fixed, fixed, scroll;
   color: var(--fg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -33,9 +35,11 @@ body {
 }
 
 html[data-theme='light'] body {
-  background:
-    radial-gradient(900px 420px at 80% -10%, rgba(5, 150, 105, 0.06), transparent 60%),
-    var(--surface-dim);
+  background-color: var(--surface-dim);
+  background-image:
+    radial-gradient(960px 440px at 82% -8%, color-mix(in srgb, var(--primary) 10%, transparent), transparent 60%),
+    radial-gradient(620px 360px at 10% 14%, rgba(56, 189, 248, 0.06), transparent 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320' fill='none'%3E%3Cpath d='M-20 70 C 60 35, 130 105, 220 65 C 275 40, 310 55, 340 70' stroke='%230f172a' stroke-opacity='0.04' stroke-width='1'/%3E%3Cpath d='M-20 155 C 70 120, 145 190, 235 148 C 285 125, 315 140, 340 155' stroke='%230f172a' stroke-opacity='0.032' stroke-width='1'/%3E%3Cpath d='M-20 245 C 85 210, 155 280, 250 238 C 295 218, 320 232, 340 245' stroke='%230f172a' stroke-opacity='0.038' stroke-width='1'/%3E%3C/svg%3E");
 }
 
 /* Subtle physical grain — fixed overlay, zero layout impact */
@@ -307,11 +311,13 @@ code {
 /* ---- Onboarding Dropzone Hero ---- */
 .dropzone {
   position: relative;
+  overflow: hidden;
   border: 1px solid var(--outline-strong);
   border-radius: var(--shape-xl);
   padding: 40px 36px;
   background:
-    radial-gradient(620px 300px at 12% 0%, rgba(52, 211, 153, 0.08), transparent 65%),
+    radial-gradient(640px 320px at 10% 0%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 65%),
+    radial-gradient(480px 260px at 95% 100%, rgba(251, 191, 36, 0.06), transparent 65%),
     var(--surface-container-low);
   box-shadow: var(--card-highlight), var(--elevation-2);
   margin: 28px 0 8px;
@@ -320,6 +326,21 @@ code {
     background 0.2s var(--ease-out),
     transform 0.2s var(--ease-out),
     box-shadow 0.2s var(--ease-out);
+}
+
+.dz-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dz-full,
+.dz-mini {
+  position: relative;
+  z-index: 1;
 }
 
 .dropzone.drag {
@@ -384,6 +405,19 @@ code {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 10px var(--accent);
+  animation: livePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
 }
 
 .dz-full h2 {
@@ -563,9 +597,21 @@ code {
   font-size: 0.78rem;
   color: var(--on-surface-variant);
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
-  line-height: 1.4;
+  line-height: 1.35;
+}
+
+.feature-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--shape-xs);
+  background: var(--primary-container);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
 
 .feature-key {

@@ -226,7 +226,7 @@ export function renderRaceSimulator(input: RaceSimulatorInput): HTMLElement {
 
     el.innerHTML = `
       <div class="chart-head">
-        <h3>${icon('zap', 15)} Race Pace &amp; Split Simulator</h3>
+        <h3 class="has-ico"><span class="sec-ico">${icon('zap', 15)}</span>Race Pace &amp; Split Simulator</h3>
         ${vdotBadge}
       </div>
 

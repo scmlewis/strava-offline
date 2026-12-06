@@ -116,6 +116,16 @@
       </header>
 
       <section id="dropzone" class="dropzone" data-testid="dropzone">
+        <!-- Decorative topographic contour & GPS trail backdrop -->
+        <svg class="dz-art" viewBox="0 0 960 380" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <path d="M-20 310 C 140 250, 260 340, 420 265 C 580 190, 720 270, 980 180" stroke="var(--accent)" stroke-width="1.5" stroke-opacity="0.22" />
+          <path d="M-20 345 C 160 285, 290 370, 460 295 C 630 220, 760 295, 980 215" stroke="var(--accent)" stroke-width="1" stroke-opacity="0.14" stroke-dasharray="5 6" />
+          <path d="M520 -20 C 610 70, 730 40, 820 120 C 890 180, 940 160, 990 130" stroke="var(--accent)" stroke-width="1.2" stroke-opacity="0.16" />
+          <ellipse cx="835" cy="95" rx="140" ry="62" stroke="var(--outline-strong)" stroke-width="1" stroke-opacity="0.35" />
+          <ellipse cx="835" cy="95" rx="95" ry="40" stroke="var(--outline-strong)" stroke-width="1" stroke-opacity="0.25" stroke-dasharray="4 4" />
+          <circle cx="420" cy="265" r="4" fill="var(--accent)" fill-opacity="0.45" />
+          <circle cx="720" cy="238" r="3.5" fill="#fbbf24" fill-opacity="0.55" />
+        </svg>
         <div class="dz-full">
           <div class="dz-grid">
             <div class="dz-main">
@@ -129,6 +139,7 @@
                 <div class="dz-actions">
                   <button id="pick-btn" type="button" class="dz-primary-btn">Choose Strava export</button>
                   <button id="demo-btn" data-testid="demo-btn" type="button" class="dz-secondary-btn">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8L4.3 10.7l5.8 1.9L12 18.4l1.9-5.8 5.8-1.9-5.8-1.9L12 3Z"/></svg>
                     Try sample data
                   </button>
                 </div>
@@ -158,20 +169,20 @@
                 </ol>
                 <div class="dropzone-features">
                   <div class="feature">
-                    <span class="feature-key">01</span>
+                    <span class="feature-ico" aria-hidden="true"><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span>
                     <span>Training load (CTL / ATL / TSB)</span>
                   </div>
                   <div class="feature">
-                    <span class="feature-key">02</span>
-                    <span>PRs, VDOT &amp; race predictions</span>
+                    <span class="feature-ico" aria-hidden="true"><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/><path d="M4 22h16"/></svg></span>
+                    <span>PRs, VDOT &amp; race simulator</span>
                   </div>
                   <div class="feature">
-                    <span class="feature-key">03</span>
+                    <span class="feature-ico" aria-hidden="true"><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 13.5c1.4-1.4 2.8-3.1 2.8-5.3a4 4 0 0 0-6.8-2.8L12 7.2l-3-1.8A4 4 0 0 0 2.2 8.2c0 2.2 1.4 3.9 2.8 5.3l7 6.8 7-6.8z"/></svg></span>
                     <span>HR zones &amp; 80/20 easy balance</span>
                   </div>
                   <div class="feature">
-                    <span class="feature-key">04</span>
-                    <span>Interactive GPS route heatmap</span>
+                    <span class="feature-ico" aria-hidden="true"><svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 3 5.5v15L9 18l6 2 6-2.5v-15L15 5l-6 2z"/><path d="M9 3v15M15 5v15"/></svg></span>
+                    <span>GPS route heatmap &amp; replay</span>
                   </div>
                 </div>
               </div>

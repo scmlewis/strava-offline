@@ -95,12 +95,12 @@ export function renderToolbar(toolbar: HTMLElement, deps: ToolbarRenderDeps): vo
     )
     .join('');
 
-  const presets: Array<{ id: string; label: string; active: boolean }> = [
-    { id: 'long', label: 'Long runs ≥15k', active: filters.type === 'Run' && filters.minKm >= 15 },
-    { id: 'hard', label: 'Hard workouts', active: filters.intensity === 'hard' },
-    { id: 'hilly', label: 'Hilly ≥150m', active: filters.minGain >= 150 },
-    { id: 'gps', label: 'GPS routes', active: filters.hasRoute === true },
-    { id: '30d', label: 'Last 30d', active: Boolean(filters.from) && !filters.to && filters.range === 'all' },
+  const presets: Array<{ id: string; label: string; ico: Parameters<typeof icon>[0]; active: boolean }> = [
+    { id: 'long', label: 'Long runs ≥15k', ico: 'runner', active: filters.type === 'Run' && filters.minKm >= 15 },
+    { id: 'hard', label: 'Hard workouts', ico: 'flame', active: filters.intensity === 'hard' },
+    { id: 'hilly', label: 'Hilly ≥150m', ico: 'mountain', active: filters.minGain >= 150 },
+    { id: 'gps', label: 'GPS routes', ico: 'map', active: filters.hasRoute === true },
+    { id: '30d', label: 'Last 30d', ico: 'calendar', active: Boolean(filters.from) && !filters.to && filters.range === 'all' },
   ];
 
   const presetsHtml = `<div class="tb-presets" data-testid="tb-presets" role="group" aria-label="Quick runner presets">
@@ -108,7 +108,7 @@ export function renderToolbar(toolbar: HTMLElement, deps: ToolbarRenderDeps): vo
     ${presets
       .map(
         (p) =>
-          `<button type="button" class="tb-preset-pill${p.active ? ' active' : ''}" data-preset="${p.id}" aria-pressed="${p.active}">${esc(p.label)}</button>`,
+          `<button type="button" class="tb-preset-pill${p.active ? ' active' : ''}" data-preset="${p.id}" aria-pressed="${p.active}">${icon(p.ico, 13)}<span>${esc(p.label)}</span></button>`,
       )
       .join('')}
   </div>`;
