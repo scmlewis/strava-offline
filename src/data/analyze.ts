@@ -539,3 +539,316 @@ export function computeStreaks(acts: Activity[]): StreakResult {
   }
   return { current, longest, currentEnds: last };
 }
+
+// --- Running Intelligence: Year-over-Year Cumulative, Aerobic Efficiency, ACWR ---
+
+export interface YoYYearSeries {
+  year: number;
+  /** Length-365 array of cumulative distance (km) per day-of-year (1..365); null past asOf for active year */
+  cumulative: Array<number | null>;
+  totalKm: number;
+}
+
+export interface YoYResult {
+  days: number[]; // 1..365
+  series: YoYYearSeries[]; // newest first, up to 4 years
+  latestYear: number | null;
+  latestDoy: number;
+  latestYtdKm: number;
+  prevYear: number | null;
+  prevAtSameDoyKm: number | null;
+  deltaKm: number | null;
+  deltaPct: number | null;
+  projectedYearEndKm: number | null;
+}
+
+function dayOfYear365(dateStr: string): number {
+  const y = Number(dateStr.slice(0, 4));
+  const m = Number(dateStr.slice(5, 7)) - 1;
+  const d = Number(dateStr.slice(8, 10));
+  const start = Date.UTC(y, 0, 1);
+  const cur = Date.UTC(y, m, d);
+  const doy = Math.floor((cur - start) / 86400000) + 1;
+  return Math.max(1, Math.min(365, doy));
+}
+
+/**
+ * Computes Year-over-Year cumulative distance curves aligned on a 365-day calendar
+ * so runners can compare YTD mileage against previous years and see year-end projections.
+ */
+export function computeYoYCumulative(acts: Activity[], asOf?: string): YoYResult {
+  const days = Array.from({ length: 365 }, (_, i) => i + 1);
+  const byYear = new Map<number, Float64Array>();
+
+  for (const a of acts) {
+    if (!a.date || a.distanceKm == null || a.distanceKm <= 0) continue;
+    const year = Number(a.date.slice(0, 4));
+    if (!Number.isFinite(year) || year < 1970) continue;
+    let arr = byYear.get(year);
+    if (!arr) {
+      arr = new Float64Array(365);
+      byYear.set(year, arr);
+    }
+    arr[dayOfYear365(a.date) - 1] += a.distanceKm;
+  }
+
+  const years = [...byYear.keys()].sort((a, b) => b - a).slice(0, 4);
+  if (years.length === 0) {
+    return {
+      days,
+      series: [],
+      latestYear: null,
+      latestDoy: 1,
+      latestYtdKm: 0,
+      prevYear: null,
+      prevAtSameDoyKm: null,
+      deltaKm: null,
+      deltaPct: null,
+      projectedYearEndKm: null,
+    };
+  }
+
+  const refDate = asOf || todayLocal();
+  const refYear = Number(refDate.slice(0, 4));
+  const refDoy = dayOfYear365(refDate);
+  const latestYear = years[0];
+  const latestDoy = latestYear === refYear ? refDoy : 365;
+
+  const series: YoYYearSeries[] = years.map((year) => {
+    const daily = byYear.get(year)!;
+    const cumulative: Array<number | null> = new Array(365).fill(null);
+    const cutoff = year === refYear ? refDoy : 365;
+    let sum = 0;
+    for (let i = 0; i < cutoff; i++) {
+      sum += daily[i];
+      cumulative[i] = +sum.toFixed(1);
+    }
+    return { year, cumulative, totalKm: +sum.toFixed(1) };
+  });
+
+  const latest = series[0];
+  const latestYtdKm = latest.cumulative[latestDoy - 1] ?? latest.totalKm;
+  const prev = series.length > 1 ? series[1] : null;
+  const prevAtSameDoyKm = prev ? (prev.cumulative[latestDoy - 1] ?? prev.totalKm) : null;
+  const deltaKm = prevAtSameDoyKm != null ? +(latestYtdKm - prevAtSameDoyKm).toFixed(1) : null;
+  const deltaPct =
+    prevAtSameDoyKm != null && prevAtSameDoyKm >= 10
+      ? +(((latestYtdKm - prevAtSameDoyKm) / prevAtSameDoyKm) * 100).toFixed(1)
+      : null;
+
+  const projectedYearEndKm =
+    latestYear === refYear && latestDoy >= 7 && latestYtdKm > 0
+      ? +((latestYtdKm / latestDoy) * 365).toFixed(0)
+      : null;
+
+  return {
+    days,
+    series,
+    latestYear,
+    latestDoy,
+    latestYtdKm,
+    prevYear: prev ? prev.year : null,
+    prevAtSameDoyKm,
+    deltaKm,
+    deltaPct,
+    projectedYearEndKm,
+  };
+}
+
+export interface EfficiencyPoint {
+  date: string;
+  ts: number;
+  name: string;
+  /** Efficiency Factor = (meters/min) / avgHr — higher means faster per heartbeat */
+  ef: number;
+  /** 28-day rolling mean EF */
+  rollingEf: number;
+  paceMinPerKm: number;
+  avgHr: number;
+}
+
+export interface EfficiencyResult {
+  points: EfficiencyPoint[];
+  recentAvg: number | null;
+  baselineAvg: number | null;
+  deltaPct: number | null;
+}
+
+/**
+ * Computes running Aerobic Efficiency (Speed / Heart Rate = m/min per bpm) over time
+ * with a 28-day rolling trend. Rising EF indicates genuine aerobic base adaptation.
+ */
+export function computeAerobicEfficiency(acts: Activity[]): EfficiencyResult {
+  const raw = acts
+    .filter(
+      (a) =>
+        /run/i.test(a.type || '') &&
+        a.distanceKm != null &&
+        a.distanceKm >= 2 &&
+        a.movingTimeMin != null &&
+        a.movingTimeMin >= 10 &&
+        a.avgHr != null &&
+        a.avgHr >= 80 &&
+        a.avgHr <= 220,
+    )
+    .sort((a, b) => a.ts - b.ts);
+
+  if (raw.length === 0) {
+    return { points: [], recentAvg: null, baselineAvg: null, deltaPct: null };
+  }
+
+  const WINDOW_MS = 28 * 86400000;
+  const points: EfficiencyPoint[] = [];
+
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i];
+    const metersPerMin = (a.distanceKm! * 1000) / a.movingTimeMin!;
+    const ef = +(metersPerMin / a.avgHr!).toFixed(3);
+    const paceMinPerKm = +(a.movingTimeMin! / a.distanceKm!).toFixed(2);
+    points.push({
+      date: a.date,
+      ts: a.ts,
+      name: a.name || a.type || 'Run',
+      ef,
+      rollingEf: ef,
+      paceMinPerKm,
+      avgHr: Math.round(a.avgHr!),
+    });
+  }
+
+  for (let i = 0; i < points.length; i++) {
+    const tEnd = points[i].ts;
+    let sum = 0;
+    let count = 0;
+    for (let j = i; j >= 0 && tEnd - points[j].ts <= WINDOW_MS; j--) {
+      sum += points[j].ef;
+      count++;
+    }
+    points[i].rollingEf = +(sum / count).toFixed(3);
+  }
+
+  if (points.length < 4) {
+    const mean = +(points.reduce((s, p) => s + p.ef, 0) / points.length).toFixed(3);
+    return { points, recentAvg: mean, baselineAvg: null, deltaPct: null };
+  }
+
+  const lastTs = points[points.length - 1].ts;
+  const recentPts = points.filter((p) => lastTs - p.ts <= WINDOW_MS);
+  const priorPts = points.filter(
+    (p) => lastTs - p.ts > WINDOW_MS && lastTs - p.ts <= WINDOW_MS * 3,
+  );
+
+  const rSet =
+    recentPts.length >= 2 && priorPts.length >= 2
+      ? recentPts
+      : points.slice(Math.floor(points.length / 2));
+  const bSet =
+    recentPts.length >= 2 && priorPts.length >= 2
+      ? priorPts
+      : points.slice(0, Math.floor(points.length / 2));
+
+  const recentAvg = +(rSet.reduce((s, p) => s + p.ef, 0) / rSet.length).toFixed(3);
+  const baselineAvg = +(bSet.reduce((s, p) => s + p.ef, 0) / bSet.length).toFixed(3);
+  const deltaPct =
+    baselineAvg > 0 ? +(((recentAvg - baselineAvg) / baselineAvg) * 100).toFixed(1) : null;
+
+  return { points, recentAvg, baselineAvg, deltaPct };
+}
+
+export type AcwrZone = 'undertraining' | 'optimal' | 'caution' | 'danger' | 'insufficient';
+
+export interface AcwrResult {
+  acwr: number | null;
+  zone: AcwrZone;
+  label: string;
+  tip: string;
+  ctl: number;
+  atl: number;
+  lastWeekKm: number;
+  prevWeekKm: number;
+  rampPct: number | null;
+  rampStatus: 'safe' | 'caution' | 'spike' | 'neutral';
+  series: Array<{ date: string; acwr: number }>;
+}
+
+/**
+ * Computes Acute:Chronic Workload Ratio (ATL / CTL) and week-over-week volume ramp rate
+ * as an injury-risk guardrail for endurance training blocks.
+ */
+export function computeACWR(acts: Activity[], cfg: ZonesConfig, asOf?: string): AcwrResult {
+  const load = computeLoad(acts, cfg, asOf);
+  const weekly = computeWeeklyVolume(acts);
+  const lastWeekKm = weekly.length >= 1 ? +weekly[weekly.length - 1].distanceKm.toFixed(1) : 0;
+  const prevWeekKm = weekly.length >= 2 ? +weekly[weekly.length - 2].distanceKm.toFixed(1) : 0;
+
+  let rampPct: number | null = null;
+  let rampStatus: AcwrResult['rampStatus'] = 'neutral';
+  if (prevWeekKm >= 5) {
+    rampPct = +(((lastWeekKm - prevWeekKm) / prevWeekKm) * 100).toFixed(0);
+    rampStatus = rampPct > 20 ? 'spike' : rampPct > 10 ? 'caution' : 'safe';
+  }
+
+  if (load.length === 0) {
+    return {
+      acwr: null,
+      zone: 'insufficient',
+      label: 'Building Baseline',
+      tip: 'Needs at least 2 weeks of HR or distance training to compute load ratio.',
+      ctl: 0,
+      atl: 0,
+      lastWeekKm,
+      prevWeekKm,
+      rampPct,
+      rampStatus,
+      series: [],
+    };
+  }
+
+  const series: Array<{ date: string; acwr: number }> = [];
+  for (const pt of load) {
+    if (pt.ctl >= 5) {
+      series.push({ date: pt.date, acwr: +Math.min(2.5, pt.atl / pt.ctl).toFixed(2) });
+    }
+  }
+
+  const latest = load[load.length - 1];
+  const acwr = latest.ctl >= 5 ? +(latest.atl / latest.ctl).toFixed(2) : null;
+
+  let zone: AcwrZone = 'insufficient';
+  let label = 'Building Baseline';
+  let tip = 'Keep logging runs — ACWR activates once chronic fitness (CTL) reaches 5+.';
+
+  if (acwr != null) {
+    if (acwr < 0.8) {
+      zone = 'undertraining';
+      label = 'Low Load';
+      tip = 'Ratio below 0.80 · Light week or taper. Safe to add aerobic volume gradually.';
+    } else if (acwr <= 1.3) {
+      zone = 'optimal';
+      label = 'Sweet Spot';
+      tip = 'Ratio 0.80–1.30 · Ideal adaptation zone with low overuse injury risk.';
+    } else if (acwr <= 1.5) {
+      zone = 'caution';
+      label = 'Elevated Ramp';
+      tip = 'Ratio 1.30–1.50 · Noticeable load jump. Prioritize sleep and keep easy days truly easy.';
+    } else {
+      zone = 'danger';
+      label = 'High Spike Risk';
+      tip = 'Ratio above 1.50 · Rapid acute spike vs chronic base. Schedule a recovery day soon.';
+    }
+  }
+
+  return {
+    acwr,
+    zone,
+    label,
+    tip,
+    ctl: +latest.ctl.toFixed(1),
+    atl: +latest.atl.toFixed(1),
+    lastWeekKm,
+    prevWeekKm,
+    rampPct,
+    rampStatus,
+    series,
+  };
+}

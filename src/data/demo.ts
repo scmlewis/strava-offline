@@ -89,18 +89,22 @@ export function generateDemoActivities(): Activity[] {
   const todayMs = new Date(todayLocal() + 'T07:30:00').getTime();
   const acts: Activity[] = [];
 
-  // 12 weeks (84 days), ~4-5 sessions per week
+  // Continuous 16-month (~480-day) running log spanning two calendar years so YoY
+  // cumulative mileage, aerobic efficiency, and load curves have no artificial gaps.
+  const TOTAL_DAYS = 480;
   const weeklySchedule = [0, 1, 2, 4, 5]; // Sun, Mon, Tue, Thu, Fri offsets
   let idx = 0;
 
-  for (let daysAgo = 84; daysAgo >= 1; daysAgo--) {
+  for (let daysAgo = TOTAL_DAYS; daysAgo >= 1; daysAgo--) {
     const ms = todayMs - daysAgo * 86400000;
     const d = new Date(ms);
     const dow = d.getDay();
 
-    // Pick ~4-5 activities per week with realistic rest days
+    // Steady gradual ramp from ~3-4 sessions/wk earlier to ~4-5/wk in recent months
+    const progress = (TOTAL_DAYS - daysAgo) / TOTAL_DAYS;
+    const skipThreshold = 0.34 - progress * 0.18;
     const shouldTrain =
-      weeklySchedule.includes(dow) ? rand() > 0.16 : rand() > 0.85;
+      weeklySchedule.includes(dow) ? rand() > skipThreshold : rand() > 0.88;
     if (!shouldTrain) continue;
 
     let tpl: SessionTemplate;
@@ -112,20 +116,23 @@ export function generateDemoActivities(): Activity[] {
       const quality = [TEMPLATES[2], TEMPLATES[6], TEMPLATES[7], TEMPLATES[3]];
       tpl = quality[idx % quality.length];
     } else if (dow === 6) {
-      tpl = rand() > 0.4 ? TEMPLATES[8] : TEMPLATES[1];
+      tpl = rand() > 0.45 ? TEMPLATES[8] : TEMPLATES[1];
     } else {
       tpl = rand() > 0.45 ? TEMPLATES[0] : rand() > 0.4 ? TEMPLATES[1] : TEMPLATES[4];
     }
 
-    // Slight fitness progression over the 12 weeks (faster pace, slightly steadier HR)
-    const progress = (84 - daysAgo) / 84;
-    const distJitter = 0.92 + rand() * 0.16;
-    const paceJitter = 0.97 + rand() * 0.06 - progress * 0.03;
+    // Realistic long-term aerobic progression (gradually faster pace at lower HR + higher volume)
+    const distScale = 0.84 + progress * 0.2;
+    const paceScale = 1.06 - progress * 0.08;
+    const hrOffset = Math.round((1 - progress) * 5);
+
+    const distJitter = (0.92 + rand() * 0.16) * distScale;
+    const paceJitter = (0.97 + rand() * 0.06) * paceScale;
     const distanceKm = +(tpl.distKm * distJitter).toFixed(2);
     const pace = tpl.paceMinPerKm * paceJitter;
     const movingTimeMin = +(distanceKm * pace).toFixed(1);
-    const avgHr = Math.round(tpl.avgHr + (rand() - 0.5) * 6);
-    const maxHr = Math.max(avgHr + 10, Math.round(tpl.maxHr + (rand() - 0.5) * 6));
+    const avgHr = Math.round(tpl.avgHr + hrOffset + (rand() - 0.5) * 6);
+    const maxHr = Math.max(avgHr + 10, Math.round(tpl.maxHr + hrOffset + (rand() - 0.5) * 6));
     const elevationGainM = Math.round(tpl.elevM * (0.85 + rand() * 0.3));
 
     // Scenic San Francisco Bay / Embarcadero & Presidio coordinates for crisp heatmap trails
@@ -144,6 +151,7 @@ export function generateDemoActivities(): Activity[] {
       rLon * (0.85 + rand() * 0.25),
       rand() * Math.PI * 0.4,
       1000 + idx * 37,
+      daysAgo <= 120 ? 48 : 24,
     );
 
     const date = toLocalDate(ms);

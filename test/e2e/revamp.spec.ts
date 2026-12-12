@@ -100,5 +100,16 @@ test.describe('Frontend revamp flows', () => {
     await page.locator('[data-sim-race="marathon"]').click();
     await page.locator('[data-sim-strat="negative"]').click();
     await expect(page.locator('[data-testid="sim-finish-time"]')).toContainText(':');
+
+    // Year-over-Year Cumulative Mileage chart on Volume / Routes tab
+    await page.locator('[data-testid="nav-tab-volume"]').click();
+    await expect(page.locator('[data-testid="yoy-chart"]')).toBeVisible();
+    await expect(page.locator('[data-testid="yoy-chart"] .yoy-summary-strip')).toContainText('YTD');
+
+    // ACWR Injury-Risk Guardrail & Aerobic Efficiency chart on Load / Pace tab
+    await page.locator('[data-testid="nav-tab-load"]').click();
+    await expect(page.locator('[data-testid="acwr-card"]')).toBeVisible();
+    await expect(page.locator('[data-testid="acwr-value"]')).toContainText('.');
+    await expect(page.locator('[data-testid="efficiency-chart"]')).toBeVisible();
   });
 });

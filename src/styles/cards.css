@@ -1601,3 +1601,288 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Running Intelligence: YoY Cumulative, ACWR Guardrail, Aerobic Efficiency ---- */
+.yoy-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.yoy-stat {
+  background: var(--surface-container);
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-md);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.yoy-stat-k {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.yoy-stat-v {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.yoy-ahead {
+  color: var(--accent);
+}
+
+.yoy-behind {
+  color: var(--warn);
+}
+
+/* ACWR Injury-Risk Guardrail */
+.acwr-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.acwr-hero-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.acwr-main-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acwr-num {
+  font-family: var(--font-mono);
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.acwr-sub-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.acwr-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  background: var(--surface-container);
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-xs);
+  padding: 2px 7px;
+}
+
+.acwr-pill strong {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.acwr-ramp-box {
+  background: var(--surface-container);
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-md);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 150px;
+}
+
+.acwr-ramp-k {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.acwr-ramp-sub {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--on-surface-variant);
+}
+
+.acwr-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acwr-bar {
+  position: relative;
+  display: flex;
+  height: 10px;
+  border-radius: var(--shape-full);
+  overflow: visible;
+  background: var(--surface-container-high);
+}
+
+.acwr-seg {
+  height: 100%;
+}
+
+.acwr-seg:first-child {
+  border-radius: var(--shape-full) 0 0 var(--shape-full);
+}
+
+.acwr-seg-danger {
+  border-radius: 0 var(--shape-full) var(--shape-full) 0;
+}
+
+.acwr-seg-low {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+.acwr-seg-opt {
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+.acwr-seg-warn {
+  background: rgba(251, 191, 36, 0.72);
+}
+
+.acwr-seg-danger {
+  background: rgba(248, 113, 113, 0.78);
+}
+
+.acwr-marker {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--marker-color, var(--accent));
+  border: 2.5px solid var(--surface-container-low);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--marker-color, var(--accent)) 45%, transparent);
+  transform: translate(-50%, -50%);
+  transition: left 0.35s var(--ease-out);
+}
+
+.acwr-scale {
+  position: relative;
+  height: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.acwr-scale span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+
+.acwr-scale span:first-child {
+  transform: none;
+}
+
+.acwr-scale span:last-child {
+  transform: translateX(-100%);
+}
+
+.acwr-spark-wrap {
+  background: var(--surface-container);
+  border: 1px solid var(--outline);
+  border-radius: var(--shape-md);
+  padding: 8px 10px 6px;
+}
+
+.acwr-spark-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.acwr-spark {
+  display: block;
+  width: 100%;
+  height: 46px;
+}
+
+.acwr-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.77rem;
+  color: var(--on-surface-variant);
+  line-height: 1.4;
+}
+
+.acwr-tip .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+/* Aerobic Efficiency */
+.eff-head-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.eff-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.eff-metric {
+  font-family: var(--font-mono);
+}
+
+.eff-metric strong {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.eff-metric small {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.eff-formula {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+@media (max-width: 599px) {
+  .acwr-ramp-box {
+    align-items: flex-start;
+    width: 100%;
+  }
+
+  .eff-formula {
+    margin-left: 0;
+  }
+}

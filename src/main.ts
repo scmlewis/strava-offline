@@ -252,7 +252,7 @@ function renderDemoBanner() {
   demoBannerEl.innerHTML = `
     <span class="demo-banner-copy">
       ${icon('sparkles', 16)}
-      <span><strong>Sample dataset</strong> — 12 weeks of demo runs &amp; rides (not saved locally).</span>
+      <span><strong>Sample dataset</strong> — 2 seasons of demo runs &amp; rides (not saved locally).</span>
     </span>
     <span class="demo-banner-actions">
       <button type="button" class="demo-banner-btn demo-banner-btn-primary" id="demo-import-btn">Import your export</button>

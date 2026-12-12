@@ -17,6 +17,9 @@ import {
   computeVO2max,
   computeClimbScore,
   computeStreaks,
+  computeYoYCumulative,
+  computeAerobicEfficiency,
+  computeACWR,
   activityTSS,
   secondsInZone,
   histogramSeconds,
@@ -25,6 +28,7 @@ import { esc, toLocalDate, todayLocal } from '../utils';
 import { card, heroCard } from '../ui/cards.ts';
 import { chartLegendHtml, tooltipPlugin, type TooltipPluginOpts } from '../ui/chart-tooltip.ts';
 import { renderFormGauge, renderTrackGoalCard } from '../ui/running-widgets.ts';
+import { renderAcwrCard } from '../ui/intelligence-widgets.ts';
 import { renderRaceSimulator } from '../ui/race-simulator.ts';
 import { createRoutePlayer, type RoutePlayerHandle } from '../ui/route-player.ts';
 import { downloadRunCardPng, formatCadence } from '../ui/run-card-export.ts';
@@ -660,6 +664,218 @@ function renderWeekly(acts: Activity[]): HTMLElement {
   return el;
 }
 
+const YOY_MONTH_STARTS = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
+const YOY_MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function fmtDoyLabel(doy: number): string {
+  const dt = new Date(Date.UTC(2025, 0, Math.max(1, Math.min(365, Math.round(doy)))));
+  return dt.toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function renderYoYCumulative(acts: Activity[]): HTMLElement {
+  const yoy = computeYoYCumulative(acts, todayLocal());
+  const title = `Year-over-Year Cumulative (${units.dist})`;
+  if (yoy.series.length === 0) {
+    const empty = emptyChartBox(
+      title,
+      'Import activities with distance to compare cumulative yearly progress.',
+      'trend-up',
+    );
+    empty.dataset.testid = 'yoy-chart';
+    return empty;
+  }
+
+  const palette = [
+    cssVar('--chart-ctl', '#34d399'),
+    cssVar('--chart-atl', '#fb923c'),
+    cssVar('--chart-tsb', '#a78bfa'),
+    '#38bdf8',
+  ];
+
+  const legendItems = yoy.series.map((s, i) => ({
+    label: String(s.year),
+    color: palette[i % palette.length],
+  }));
+
+  const el = section(title, chartLegendHtml(legendItems), 'trend-up');
+  el.classList.add('yoy-card');
+  el.dataset.testid = 'yoy-chart';
+
+  // Summary strip: Latest YTD, Delta vs prior year, Projected year-end
+  const stats: string[] = [
+    `<div class="yoy-stat">
+      <span class="yoy-stat-k">${yoy.latestYear} YTD</span>
+      <span class="yoy-stat-v">${fmtDistance(yoy.latestYtdKm)}</span>
+    </div>`,
+  ];
+
+  if (yoy.prevYear != null && yoy.deltaKm != null) {
+    const ahead = yoy.deltaKm >= 0;
+    const sign = ahead ? '+' : '−';
+    const absDist = fmtDistance(Math.abs(yoy.deltaKm));
+    const pctStr =
+      yoy.deltaPct != null ? ` (${yoy.deltaPct >= 0 ? '+' : ''}${yoy.deltaPct.toFixed(1)}%)` : '';
+    stats.push(
+      `<div class="yoy-stat">
+        <span class="yoy-stat-k">vs ${yoy.prevYear} · ${fmtDoyLabel(yoy.latestDoy)}</span>
+        <span class="yoy-stat-v ${ahead ? 'yoy-ahead' : 'yoy-behind'}">${sign}${absDist}${pctStr}</span>
+      </div>`,
+    );
+  }
+
+  if (yoy.projectedYearEndKm != null) {
+    const projVal = Math.round(toDist(yoy.projectedYearEndKm) ?? 0).toLocaleString('en');
+    stats.push(
+      `<div class="yoy-stat">
+        <span class="yoy-stat-k">Projected ${yoy.latestYear}</span>
+        <span class="yoy-stat-v">${projVal} ${units.dist}</span>
+      </div>`,
+    );
+  }
+
+  const strip = document.createElement('div');
+  strip.className = 'yoy-summary-strip';
+  strip.innerHTML = stats.join('');
+  el.appendChild(strip);
+
+  const host = document.createElement('div');
+  el.appendChild(host);
+
+  const uSeries: uPlot.Series[] = [{ label: 'Day' }];
+  const dataCols: Array<Array<number | null>> = [];
+  const allY: number[] = [];
+
+  yoy.series.forEach((s, i) => {
+    const color = palette[i % palette.length];
+    const col = s.cumulative.map((v) => {
+      if (v == null) return null;
+      const converted = +(toDist(v) ?? 0).toFixed(1);
+      allY.push(converted);
+      return converted;
+    });
+    dataCols.push(col);
+    uSeries.push({
+      label: String(s.year),
+      stroke: color,
+      width: i === 0 ? 2.6 : i === 1 ? 1.9 : 1.5,
+      fill: i === 0 ? 'rgba(52,211,153,0.10)' : undefined,
+    });
+  });
+
+  const opts = plotOpts(uSeries, 230, allY, {
+    formatX: fmtDoyLabel,
+    series: yoy.series.map((s, i) => ({
+      label: String(s.year),
+      color: palette[i % palette.length],
+      format: (v) => `${v.toFixed(1)} ${units.dist}`,
+    })),
+  });
+  opts.scales = {
+    ...opts.scales,
+    x: { time: false, range: [1, 365] },
+  };
+  (opts.axes![0] as uPlot.Axis).splits = () => YOY_MONTH_STARTS;
+  (opts.axes![0] as uPlot.Axis).values = (_u, vals) =>
+    vals.map((v) => {
+      const idx = YOY_MONTH_STARTS.indexOf(v);
+      return idx >= 0 ? YOY_MONTH_LABELS[idx] : '';
+    });
+
+  makeChart(host, opts, [yoy.days, ...dataCols] as uPlot.AlignedData);
+  return el;
+}
+
+function renderEfficiencyChart(acts: Activity[]): HTMLElement {
+  const eff = computeAerobicEfficiency(acts);
+  const title = 'Aerobic Efficiency (Speed / HR)';
+  if (eff.points.length < 2) {
+    const empty = emptyChartBox(
+      title,
+      'Needs at least 2 runs (≥ 2 km, ≥ 10 min) with heart rate to track aerobic efficiency.',
+      'zap',
+    );
+    empty.dataset.testid = 'efficiency-chart';
+    return empty;
+  }
+
+  const cTrend = cssVar('--chart-ctl', '#34d399');
+  const cRun = cssVar('--chart-pace', '#fbbf24');
+
+  let deltaBadge = '';
+  if (eff.deltaPct != null) {
+    const pos = eff.deltaPct >= 0;
+    const tone = pos ? 'ok' : 'warn';
+    const sign = pos ? '+' : '';
+    deltaBadge = `<span class="kpi-badge kpi-badge-${tone}" data-testid="efficiency-delta">${sign}${eff.deltaPct.toFixed(1)}% vs prior</span>`;
+  }
+
+  const rightHtml = `<div class="eff-head-right">${chartLegendHtml([
+    { label: 'Run EF', color: cRun },
+    { label: '28d Trend', color: cTrend },
+  ])}${deltaBadge}</div>`;
+
+  const el = section(title, rightHtml, 'zap');
+  el.classList.add('eff-card');
+  el.dataset.testid = 'efficiency-chart';
+
+  const meta = document.createElement('div');
+  meta.className = 'eff-meta-row';
+  meta.innerHTML = `
+    <span class="eff-metric">Recent <strong>${eff.recentAvg != null ? eff.recentAvg.toFixed(2) : '—'}</strong> <small>m/min/bpm</small></span>
+    ${eff.baselineAvg != null ? `<span class="eff-metric">Baseline <strong>${eff.baselineAvg.toFixed(2)}</strong></span>` : ''}
+    <span class="eff-formula">Higher = faster / bpm</span>
+  `;
+  el.appendChild(meta);
+
+  const host = document.createElement('div');
+  el.appendChild(host);
+
+  const xs = eff.points.map((p) => p.ts);
+  const rawEf = eff.points.map((p) => p.ef);
+  const rollEf = eff.points.map((p) => p.rollingEf);
+  const allVals = [...rawEf, ...rollEf];
+  const minVal = Math.min(...allVals);
+  const maxVal = Math.max(...allVals);
+  const span = Math.max(0.14, maxVal - minVal);
+  const yLo = Math.max(0, +(minVal - span * 0.16).toFixed(2));
+  const yHi = +(maxVal + span * 0.16).toFixed(2);
+
+  const opts = plotOpts(
+    [
+      { label: 'Date' },
+      {
+        label: 'Run EF',
+        stroke: 'rgba(251,191,36,0.45)',
+        width: 1.2,
+        points: { show: true, size: 4, fill: cRun, stroke: cRun },
+      },
+      {
+        label: '28d Trend',
+        stroke: cTrend,
+        width: 2.5,
+        fill: 'rgba(52,211,153,0.11)',
+      },
+    ],
+    210,
+    undefined,
+    {
+      formatX: fmtShortDate,
+      series: [
+        { label: 'Run EF', color: cRun, format: (v) => `${v.toFixed(2)} m/min/bpm` },
+        { label: '28d Trend', color: cTrend, format: (v) => `${v.toFixed(2)} m/min/bpm` },
+      ],
+    },
+  );
+  opts.scales = {
+    x: { time: true },
+    y: { range: [yLo, yHi] },
+  };
+  (opts.axes![1] as uPlot.Axis).values = (_u, vals) => vals.map((v) => v.toFixed(2));
+
+  makeChart(host, opts, [xs, rawEf, rollEf]);
+  return el;
+}
+
 function renderLoad(acts: Activity[]): HTMLElement {
   const load = computeLoad(acts, currentCfg, todayLocal());
   const title = t('training_load');
@@ -1209,10 +1425,21 @@ function renderTab(tab: TabId, acts: Activity[], ctx: DashCtx): HTMLElement {
       return renderOverview(acts);
     case 'heatmap':
       return renderHeatmapTab(acts);
-    case 'volume':
-      return wrapPair(renderWeekly(acts), renderRoutes(acts));
-    case 'load':
-      return wrapPair(renderLoad(acts), renderPace(acts));
+    case 'volume': {
+      const frag = document.createElement('div');
+      frag.className = 'stack';
+      frag.appendChild(renderYoYCumulative(acts));
+      frag.appendChild(wrapPair(renderWeekly(acts), renderRoutes(acts)));
+      return frag;
+    }
+    case 'load': {
+      const frag = document.createElement('div');
+      frag.className = 'stack';
+      const acwr = computeACWR(acts, currentCfg, todayLocal());
+      frag.appendChild(wrapPair(renderAcwrCard(acwr, units), renderEfficiencyChart(acts)));
+      frag.appendChild(wrapPair(renderLoad(acts), renderPace(acts)));
+      return frag;
+    }
     case 'zones':
       return renderZonesTab(acts);
     case 'perf': {
