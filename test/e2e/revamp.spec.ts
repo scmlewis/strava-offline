@@ -112,4 +112,44 @@ test.describe('Frontend revamp flows', () => {
     await expect(page.locator('[data-testid="acwr-value"]')).toContainText('.');
     await expect(page.locator('[data-testid="efficiency-chart"]')).toBeVisible();
   });
+
+  test('Map-First Spatial OS dock, Map Peek, route lock, and Season Wrapped deck work', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.locator('[data-testid="demo-btn"]').click();
+
+    // Spatial Atlas backdrop is active with GPS routes
+    await expect(page.locator('[data-testid="spatial-atlas"]')).toHaveAttribute(
+      'data-has-routes',
+      'true',
+    );
+
+    // Map Peek toggles cleanly on floating dock and exits via Escape
+    await page.locator('[data-testid="map-peek-btn"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-map-peek', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).toHaveAttribute('data-map-peek', 'false');
+
+    // Hovering an Activity Log row with GPS locks route on the Spatial Atlas HUD pill
+    await page.locator('[data-testid="nav-tab-log"]').click();
+    await page.locator('tr.act-row[data-has-route="true"]').first().hover();
+    await expect(page.locator('[data-testid="spatial-focus-pill"]')).toBeVisible();
+
+    // Season Wrapped interactive 5-slide story deck opens, navigates, and offers PNG download
+    await page.locator('[data-testid="wrapped-btn"]').click();
+    await expect(page.locator('[data-testid="wrapped-modal"]')).toBeVisible();
+    await expect(page.locator('[data-testid="wrapped-slide"]')).toHaveAttribute('data-slide-idx', '0');
+
+    for (let i = 1; i <= 4; i++) {
+      await page.locator('[data-wr-next]').click();
+      await expect(page.locator('[data-testid="wrapped-slide"]')).toHaveAttribute(
+        'data-slide-idx',
+        String(i),
+      );
+    }
+    await expect(page.locator('[data-testid="wrapped-download-png"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-testid="wrapped-modal"]')).toHaveCount(0);
+  });
 });

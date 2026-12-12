@@ -38,7 +38,17 @@ function closeSheet(nav: HTMLElement): void {
   if (more) more.setAttribute('aria-expanded', 'false');
 }
 
-export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) => void): void {
+export interface NavDockOpts {
+  peekActive?: boolean;
+  onTogglePeek?: () => void;
+}
+
+export function buildNav(
+  nav: HTMLElement,
+  active: TabId,
+  onSelect: (t: TabId) => void,
+  opts?: NavDockOpts,
+): void {
   // Static icon markup and i18n labels only; no user-provided text reaches innerHTML here.
   const tabButton = (id: TabId, extraClass: string) => {
     const shortcutNum = TABS.indexOf(id) + 1;
@@ -49,6 +59,9 @@ export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) =
 
   const secondary = TABS.filter((id) => !PRIMARY.includes(id));
   const moreActive = secondary.includes(active);
+  const peekHtml = opts?.onTogglePeek
+    ? `<span class="nav-dock-sep" aria-hidden="true"></span><button type="button" class="nav-peek-btn${opts.peekActive ? ' active' : ''}" data-testid="map-peek-btn" aria-pressed="${Boolean(opts.peekActive)}" title="Peek behind glass sheets to admire your glowing GPS atlas (Esc to return)">${icon('eye', 16)}<span>${opts.peekActive ? 'Exit Peek' : 'Peek Map'}</span></button>`
+    : '';
 
   nav.innerHTML =
     TABS.filter((id) => PRIMARY.includes(id))
@@ -59,7 +72,8 @@ export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) =
     </button>` +
     `<div class="nav-sheet" data-testid="nav-sheet" hidden>${secondary
       .map((id) => tabButton(id, 'nav-tab nav-sheet-item'))
-      .join('')}</div>`;
+      .join('')}</div>` +
+    peekHtml;
 
   nav.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -67,6 +81,12 @@ export function buildNav(nav: HTMLElement, active: TabId, onSelect: (t: TabId) =
       onSelect(b.dataset.tab as TabId);
     });
   });
+
+  if (opts?.onTogglePeek) {
+    nav.querySelector<HTMLButtonElement>('[data-testid="map-peek-btn"]')?.addEventListener('click', () => {
+      opts.onTogglePeek?.();
+    });
+  }
 
   const more = nav.querySelector<HTMLButtonElement>('.nav-more');
   const sheet = nav.querySelector<HTMLElement>('.nav-sheet');

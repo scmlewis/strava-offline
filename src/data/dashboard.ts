@@ -29,6 +29,7 @@ import { card, heroCard } from '../ui/cards.ts';
 import { chartLegendHtml, tooltipPlugin, type TooltipPluginOpts } from '../ui/chart-tooltip.ts';
 import { renderFormGauge, renderTrackGoalCard } from '../ui/running-widgets.ts';
 import { renderAcwrCard } from '../ui/intelligence-widgets.ts';
+import { getSpatialAtlas } from '../ui/spatial-atlas.ts';
 import { renderRaceSimulator } from '../ui/race-simulator.ts';
 import { createRoutePlayer, type RoutePlayerHandle } from '../ui/route-player.ts';
 import { downloadRunCardPng, formatCadence } from '../ui/run-card-export.ts';
@@ -611,7 +612,18 @@ function renderHeatmap(acts: Activity[]): HTMLElement {
       b.addEventListener('click', () => {
         if (b.dataset.openAct) openActivityDetail(b.dataset.openAct);
       });
+      b.addEventListener('mouseenter', () => {
+        const act = list.find((item) => item.id === b.dataset.openAct);
+        if (act?.route && act.route.length > 1) getSpatialAtlas().focusActivity(act);
+      });
     });
+    inspector.addEventListener(
+      'mouseleave',
+      () => {
+        getSpatialAtlas().focusActivity(null);
+      },
+      { once: true },
+    );
   });
 
   axis.addEventListener('click', (e) => {
@@ -1047,8 +1059,10 @@ function renderRoutes(acts: Activity[]): HTMLElement {
         <div class="route-cap"><span>${esc(a.date)}</span><span>${a.distanceKm ? fmtDistance(a.distanceKm) : pace}</span></div>
       </div>`;
     wrap.addEventListener('click', () => openActivityDetail(a.id));
+    wrap.addEventListener('mouseenter', () => getSpatialAtlas().focusActivity(a));
     grid.appendChild(wrap);
   });
+  grid.addEventListener('mouseleave', () => getSpatialAtlas().focusActivity(null));
   el.appendChild(grid);
   return el;
 }
@@ -1277,10 +1291,12 @@ export function openActivityDetail(id: string): void {
   if (hasRoute) {
     routePlayer = createRoutePlayer(a, units);
     overlay.querySelector('.det-route-host')!.appendChild(routePlayer.el);
+    getSpatialAtlas().focusActivity(a);
   }
 
   const close = () => {
     routePlayer?.destroy();
+    getSpatialAtlas().focusActivity(null);
     overlay.remove();
     document.removeEventListener('keydown', onKey);
   };
@@ -1353,7 +1369,7 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
     .map((a) => {
       const tss = activityTSS(a, currentCfg);
       const paceSec = a.distanceKm && a.movingTimeMin ? (a.movingTimeMin * 60) / a.distanceKm : null;
-      return `<tr data-act-id="${esc(a.id)}" class="act-row">
+      return `<tr data-act-id="${esc(a.id)}" data-has-route="${a.route && a.route.length > 1 ? 'true' : 'false'}" class="act-row">
         <td class="col-date num">${a.date}</td>
         <td class="col-name">${esc(a.name || '—')}</td>
         <td class="col-type">${sportChipHtml(a.type)}</td>
@@ -1403,11 +1419,21 @@ function renderLog(acts: Activity[], ctx: DashCtx): HTMLElement {
       el.dispatchEvent(new CustomEvent('ctxchange'));
     });
   });
+  const byId = new Map(pageActs.map((a) => [a.id, a]));
   el.querySelectorAll<HTMLTableRowElement>('tr.act-row').forEach((tr) => {
     tr.addEventListener('click', () => {
       const actId = tr.dataset.actId;
       if (actId) openActivityDetail(actId);
     });
+    if (tr.dataset.hasRoute === 'true') {
+      tr.addEventListener('mouseenter', () => {
+        const act = tr.dataset.actId ? byId.get(tr.dataset.actId) : undefined;
+        if (act) getSpatialAtlas().focusActivity(act);
+      });
+    }
+  });
+  el.querySelector('tbody')?.addEventListener('mouseleave', () => {
+    getSpatialAtlas().focusActivity(null);
   });
   el.querySelectorAll<HTMLButtonElement>('.row-del').forEach((btn) => {
     btn.addEventListener('click', (ev) => {

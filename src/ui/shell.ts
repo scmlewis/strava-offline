@@ -59,6 +59,8 @@ export function setDropzoneCompact(compact: boolean): void {
 export function setAppHasData(hasData: boolean): void {
   const app = document.getElementById('app');
   if (app) app.dataset.hasData = String(hasData);
+  const topbarWrapped = document.getElementById('topbar-wrapped');
+  if (topbarWrapped) topbarWrapped.hidden = !hasData;
   const topbarImport = document.getElementById('topbar-import');
   if (topbarImport) topbarImport.hidden = !hasData;
   const topbarUnit = document.getElementById('topbar-unit');

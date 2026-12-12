@@ -1,0 +1,828 @@
+/* ==========================================================================
+   Map-First Spatial OS Layer + Interactive Season Wrapped Story Deck
+   ========================================================================== */
+
+/* ---- Always-on Ambient GPS Spatial Atlas Backdrop ---- */
+.spatial-atlas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.32s var(--ease-out);
+}
+
+.spatial-atlas[data-paused='true'] {
+  opacity: 0;
+}
+
+.spatial-atlas-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Keep the app above the fixed GPS Spatial Atlas canvas */
+#app {
+  position: relative;
+  z-index: 2;
+  max-width: 1320px;
+  padding: 0 24px 116px;
+}
+
+/* ---- Floating Spatial Glass Topbar ---- */
+#app[data-has-data='true'] .topbar {
+  top: 12px;
+  margin-inline: 0;
+  margin-top: 12px;
+  border-radius: var(--shape-xl);
+  border: 1px solid color-mix(in srgb, var(--outline-strong) 92%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 72%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--elevation-3);
+  transition:
+    opacity 0.28s var(--ease-out),
+    transform 0.28s var(--ease-out),
+    filter 0.28s var(--ease-out);
+}
+
+html[data-theme='light'] #app[data-has-data='true'] .topbar {
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 28px rgba(15, 23, 42, 0.08);
+}
+
+#app[data-has-data='true'] .topbar-inner {
+  padding: 8px 16px;
+}
+
+/* Glowing Season Wrapped pill button in topbar */
+.topbar-wrapped-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: var(--shape-full);
+  border: 1px solid color-mix(in srgb, var(--accent) 44%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    color-mix(in srgb, #fb923c 18%, transparent)
+  );
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition:
+    transform 0.16s var(--ease-out),
+    border-color 0.16s ease,
+    box-shadow 0.2s ease,
+    filter 0.16s ease;
+}
+
+.topbar-wrapped-btn .icon {
+  color: var(--accent);
+}
+
+.topbar-wrapped-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 28%, transparent);
+  filter: brightness(1.06);
+}
+
+.topbar-wrapped-btn:active {
+  transform: scale(0.97);
+}
+
+.topbar-wrapped-btn[hidden] {
+  display: none;
+}
+
+/* ---- Cinema Single-Column Stage + Frosted Glass Sheets ---- */
+.layout {
+  display: block;
+  margin-top: 16px;
+}
+
+.content {
+  transition:
+    opacity 0.28s var(--ease-out),
+    transform 0.28s var(--ease-out),
+    filter 0.28s var(--ease-out);
+}
+
+/* Multi-layer frosted glass surfaces over the living GPS route atlas */
+#app[data-has-data='true'] .chart-wrap,
+#app[data-has-data='true'] .card,
+#app[data-has-data='true'] .toolbar,
+#app[data-has-data='true'] .demo-banner {
+  background: color-mix(in srgb, var(--surface-container-low) 74%, transparent);
+  backdrop-filter: blur(18px) saturate(148%);
+  -webkit-backdrop-filter: blur(18px) saturate(148%);
+  border-color: color-mix(in srgb, var(--outline-strong) 84%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    var(--elevation-2);
+}
+
+#app[data-has-data='true'] .kpi-hero {
+  background:
+    radial-gradient(240px 130px at 100% 0%, color-mix(in srgb, var(--card-accent, var(--accent)) 14%, transparent), transparent 72%),
+    color-mix(in srgb, var(--surface-container-low) 74%, transparent);
+}
+
+#app[data-has-data='true'] .coach-note {
+  background:
+    radial-gradient(560px 240px at 96% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 65%),
+    color-mix(in srgb, var(--surface-container-low) 76%, transparent);
+}
+
+html[data-theme='light'] #app[data-has-data='true'] .chart-wrap,
+html[data-theme='light'] #app[data-has-data='true'] .card,
+html[data-theme='light'] #app[data-has-data='true'] .toolbar,
+html[data-theme='light'] #app[data-has-data='true'] .demo-banner {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme='light'] #app[data-has-data='true'] .kpi-hero {
+  background:
+    radial-gradient(240px 130px at 100% 0%, color-mix(in srgb, var(--card-accent, var(--accent)) 11%, transparent), transparent 72%),
+    rgba(255, 255, 255, 0.78);
+}
+
+html[data-theme='light'] #app[data-has-data='true'] .coach-note {
+  background:
+    radial-gradient(560px 240px at 96% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 65%),
+    rgba(255, 255, 255, 0.8);
+}
+
+/* Interactive Heatmap tab expands cleanly across the full cinema width */
+#app[data-has-data='true'] .heatmap-tab {
+  min-height: calc(100dvh - 196px);
+}
+
+/* ---- Floating Bottom Spatial OS Dock (Desktop >= 900px) ---- */
+@media (min-width: 900px) {
+  .nav {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    top: auto;
+    transform: translateX(-50%);
+    z-index: var(--z-nav);
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--surface-container-low) 80%, transparent);
+    backdrop-filter: blur(24px) saturate(165%);
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    border: 1px solid color-mix(in srgb, var(--outline-strong) 95%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 18px 44px rgba(2, 6, 14, 0.56);
+    max-width: calc(100vw - 32px);
+  }
+
+  html[data-theme='light'] .nav {
+    background: rgba(255, 255, 255, 0.84);
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 14px 36px rgba(15, 23, 42, 0.14);
+  }
+
+  .nav-more {
+    display: none;
+  }
+
+  .nav-sheet {
+    display: contents;
+  }
+
+  .nav-sheet[hidden] {
+    display: contents;
+  }
+
+  .nav-tab {
+    flex-direction: row;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 13px;
+    border-radius: 13px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+    order: var(--tab-order, 0);
+  }
+
+  .nav-tab:hover {
+    background: var(--hover-bg);
+    color: var(--fg);
+    transform: translateY(-2px);
+  }
+
+  .nav-tab.active {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--fg);
+    border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+    box-shadow: 0 2px 14px color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+
+  .nav-tab.active::before {
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: -1px;
+    width: auto;
+    height: 2.5px;
+    border-radius: 3px 3px 0 0;
+  }
+
+  .nav-kbd {
+    display: none;
+  }
+
+  .nav-dock-sep {
+    width: 1px;
+    height: 22px;
+    background: var(--outline-strong);
+    margin: 0 4px;
+    order: 98;
+    flex: none;
+  }
+
+  .nav-peek-btn {
+    order: 99;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 13px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background 0.16s ease,
+      color 0.16s ease,
+      border-color 0.16s ease,
+      transform 0.14s var(--ease-out);
+  }
+
+  .nav-peek-btn:hover {
+    background: var(--hover-bg);
+    color: var(--fg);
+    transform: translateY(-2px);
+  }
+
+  .nav-peek-btn.active {
+    background: var(--primary);
+    color: var(--on-primary);
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--primary) 40%, transparent);
+  }
+
+  .toast-container {
+    bottom: 88px;
+  }
+}
+
+@media (max-width: 899px) {
+  .nav-dock-sep,
+  .nav-peek-btn {
+    display: none;
+  }
+
+  .topbar-wrapped-btn span {
+    display: none;
+  }
+
+  .topbar-wrapped-btn {
+    padding: 0 10px;
+  }
+}
+
+/* ---- Map Peek Mode (peel back glass panels to view full glowing GPS Atlas) ---- */
+html[data-map-peek='true'] #app[data-has-data='true'] .content,
+html[data-map-peek='true'] #app[data-has-data='true'] .topbar {
+  opacity: 0.05;
+  transform: scale(0.985);
+  filter: blur(5px);
+  pointer-events: none;
+}
+
+/* ---- Map-Linked Route Lock Floating HUD Pill ---- */
+.spatial-focus-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 82px;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: var(--shape-full);
+  background: color-mix(in srgb, var(--surface-container-low) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
+  box-shadow:
+    0 10px 28px rgba(2, 6, 14, 0.45),
+    0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
+  font-size: 0.76rem;
+  color: var(--fg);
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: spatialPillIn 0.2s var(--ease-out);
+}
+
+.spatial-focus-pill[hidden] {
+  display: none;
+}
+
+@keyframes spatialPillIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.spatial-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  flex: none;
+  animation: livePulse 1.6s ease-in-out infinite;
+}
+
+.spatial-pill-lbl {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.spatial-pill-name {
+  font-weight: 700;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spatial-pill-meta {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+/* Map-linked row & card subtle cue */
+tr.act-row[data-has-route='true']:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* ==========================================================================
+   Interactive "Season Wrapped" 5-Slide Story Deck Modal
+   ========================================================================== */
+.wrapped-overlay {
+  z-index: 85;
+  background: rgba(5, 8, 14, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.wrapped-deck {
+  position: relative;
+  width: min(460px, calc(100vw - 24px));
+  min-height: 580px;
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 20px 20px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(360px 260px at 85% 8%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 65%),
+    radial-gradient(320px 260px at 12% 90%, rgba(251, 146, 60, 0.16), transparent 65%),
+    linear-gradient(165deg, #0b111b 0%, #090d14 60%, #0f1726 100%);
+  color: #f1f5f9;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 28px 72px rgba(0, 0, 0, 0.75);
+  overflow-y: auto;
+}
+
+.wr-progress {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  margin-bottom: 14px;
+}
+
+.wr-prog-seg {
+  position: relative;
+  height: 4px;
+  border: 0;
+  padding: 0;
+  border-radius: var(--shape-full);
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.wr-prog-seg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.wr-prog-seg.done::after {
+  transform: scaleX(1);
+}
+
+.wr-prog-seg.active::after {
+  transform: scaleX(1);
+}
+
+.wr-prog-seg.active.playing::after {
+  animation: wrFill 6.2s linear forwards;
+}
+
+@keyframes wrFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.wr-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wr-year-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--shape-full);
+  padding: 3px;
+}
+
+.wr-year-pill {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--shape-full);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.wr-year-pill:hover {
+  color: #ffffff;
+}
+
+.wr-year-pill.active {
+  background: var(--accent);
+  color: var(--on-primary);
+}
+
+.wr-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wr-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--shape-full);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.wr-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--accent);
+}
+
+.wr-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 14px 4px;
+}
+
+.wr-slide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  animation: wrSlideIn 0.34s var(--ease-out);
+}
+
+@keyframes wrSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.wr-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.wr-mega-num {
+  font-family: var(--font-mono);
+  font-size: clamp(2.4rem, 7vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: #ffffff;
+  text-shadow: 0 0 32px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.wr-subline {
+  margin: 0;
+  font-size: 0.94rem;
+  color: #cbd5e1;
+  max-width: 34ch;
+  line-height: 1.5;
+}
+
+.wr-fact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: var(--shape-full);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.8rem;
+  color: #e2e8f0;
+}
+
+.wr-fact-pill .icon {
+  color: #fbbf24;
+}
+
+.wr-constellation {
+  width: 100%;
+  height: auto;
+  border-radius: var(--shape-lg);
+  background: rgba(6, 10, 16, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wr-summit-svg {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+}
+
+.wr-dual-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.wr-mini-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: var(--shape-md);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wr-mini-stat span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.wr-mini-stat strong {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  color: #ffffff;
+}
+
+.wr-mini-stat small {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wr-pr-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.wr-pr-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 12px;
+  border-radius: var(--shape-md);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.wr-pr-tile span {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.wr-pr-tile strong {
+  font-family: var(--font-mono);
+  font-size: 1.4rem;
+  color: var(--accent);
+}
+
+.wr-persona-badge {
+  padding: 4px 12px;
+  border-radius: var(--shape-full);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+
+.wr-persona-title {
+  margin: 0;
+  font-size: clamp(1.9rem, 5vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.wr-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wr-summary-pills span {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: var(--shape-full);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+.wr-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 13px 18px;
+  border-radius: var(--shape-md);
+  border: 0;
+  background: var(--accent);
+  color: var(--on-primary);
+  font-family: var(--font);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 34%, transparent);
+  transition: transform 0.14s var(--ease-out), filter 0.16s ease;
+}
+
+.wr-download-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+}
+
+.wr-download-btn:active {
+  transform: scale(0.98);
+}
+
+.wr-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.wr-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 13px;
+  border-radius: var(--shape-full);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1f5f9;
+  font-family: var(--font);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.wr-nav-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--accent);
+}
+
+.wr-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.wr-nav-next {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+}
+
+.wr-counter {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: #94a3b8;
+}

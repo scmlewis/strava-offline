@@ -28,6 +28,8 @@ import { buildNav as buildNavView } from './ui/nav.ts';
 import { renderToolbar } from './ui/toolbar.ts';
 import { renderMenuPanel, initMenu } from './ui/menu.ts';
 import { renderBanner } from './ui/banner.ts';
+import { getSpatialAtlas } from './ui/spatial-atlas.ts';
+import { openSeasonWrapped } from './ui/season-wrapped.ts';
 import { toLocalDate, todayLocal } from './utils';
 import {
   applyShellI18n,
@@ -58,10 +60,12 @@ const dashboard = document.getElementById('dashboard') as HTMLElement;
 const nav = document.getElementById('nav') as HTMLElement;
 const toolbar = document.getElementById('toolbar') as HTMLElement;
 
+const topbarWrappedBtn = document.getElementById('topbar-wrapped') as HTMLButtonElement | null;
 const topbarImportBtn = document.getElementById('topbar-import') as HTMLButtonElement | null;
 const topbarUnitBtn = document.getElementById('topbar-unit') as HTMLButtonElement | null;
 const topbarThemeBtn = document.getElementById('topbar-theme') as HTMLButtonElement | null;
 const topbarShortcutsBtn = document.getElementById('topbar-shortcuts') as HTMLButtonElement | null;
+const atlas = getSpatialAtlas();
 
 let allActs: Activity[] = [];
 let demoMode = false;
@@ -89,6 +93,7 @@ function applyAccent() {
   } else {
     document.documentElement.setAttribute('data-accent', accent);
   }
+  atlas.redrawTheme();
 }
 
 function cycleAccent() {
@@ -162,6 +167,7 @@ function applyTheme() {
     meta.content = isLight ? '#f4f6f9' : '#090c10';
   }
   updateTopbarThemeIcon();
+  atlas.redrawTheme();
 }
 
 applyTheme();
@@ -286,10 +292,14 @@ function exitDemoMode() {
   if (bannerEl) bannerEl.hidden = true;
   setAppHasData(false);
   setDropzoneCompact(false);
+  atlas.setPeekMode(false);
+  atlas.updateActivities([]);
+  buildNav();
 }
 
 function refresh() {
   setCtx(cfg, units, goals, prefs);
+  atlas.setUnits(units);
   const hasData = allActs.length > 0;
   setAppHasData(hasData);
   toolbar.hidden = !hasData;
@@ -299,10 +309,14 @@ function refresh() {
     dashboard.hidden = true;
     dashboard.innerHTML = '';
     if (bannerEl) bannerEl.hidden = true;
+    atlas.setPeekMode(false);
+    atlas.updateActivities([]);
     return;
   }
 
   const matched = matches(allActs);
+  atlas.updateActivities(matched);
+  atlas.setPaused(ctx.tab === 'heatmap');
   renderBannerFor(matched.length);
   renderDashboard(dashboard, matched, ctx);
   updateMeter();
@@ -350,12 +364,26 @@ function updateMeter() {
 }
 
 // ---- nav (tabs) ----
+function toggleMapPeek() {
+  const next = !atlas.isPeekMode();
+  if (next && ctx.tab === 'heatmap') {
+    atlas.setPeekMode(false);
+    return;
+  }
+  atlas.setPeekMode(next);
+  buildNav();
+}
+
 function buildNav() {
   applyShellI18n();
-  buildNavView(nav, ctx.tab, selectTab);
+  buildNavView(nav, ctx.tab, selectTab, {
+    peekActive: atlas.isPeekMode(),
+    onTogglePeek: toggleMapPeek,
+  });
 }
 
 function selectTab(next: TabId): void {
+  if (atlas.isPeekMode()) atlas.setPeekMode(false);
   if (window.location.hash !== toHash(next)) {
     window.location.hash = toHash(next);
   } else {
@@ -887,6 +915,7 @@ async function handleFiles(files: File[] | FileList) {
 // ---- Topbar quick controls & Drag-and-Drop ----
 pickBtn.addEventListener('click', () => fileInput.click());
 demoBtn?.addEventListener('click', enterDemoMode);
+topbarWrappedBtn?.addEventListener('click', () => openSeasonWrapped(allActs, cfg, units));
 topbarImportBtn?.addEventListener('click', () => fileInput.click());
 topbarThemeBtn?.addEventListener('click', cycleTheme);
 topbarShortcutsBtn?.addEventListener('click', openShortcutsOverlay);
@@ -1056,6 +1085,13 @@ document.addEventListener('keydown', (ev) => {
     ev.target instanceof HTMLSelectElement
   )
     return;
+
+  if (ev.key === 'Escape' && atlas.isPeekMode()) {
+    ev.preventDefault();
+    atlas.setPeekMode(false);
+    buildNav();
+    return;
+  }
 
   if (ev.key === '?') {
     ev.preventDefault();
