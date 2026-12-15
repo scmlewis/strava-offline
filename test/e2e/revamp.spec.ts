@@ -136,6 +136,26 @@ test.describe('Frontend revamp flows', () => {
     await page.locator('tr.act-row[data-has-route="true"]').first().hover();
     await expect(page.locator('[data-testid="spatial-focus-pill"]')).toBeVisible();
 
+    // Clicking a GPS run opens Activity Drawer with synced Elevation Profile & Splits
+    await page.locator('tr.act-row[data-has-route="true"]').first().click();
+    await expect(page.locator('[data-testid="drawer-splits"]')).toBeVisible();
+    await expect(page.locator('[data-testid="drawer-elev-svg"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Matched Routes (Personal Segments) card renders detected corridors on Volume / Routes tab
+    await page.locator('[data-testid="nav-tab-volume"]').click();
+    await expect(page.locator('[data-testid="matched-routes-card"]')).toBeVisible();
+    await expect(page.locator('[data-testid="mr-corridor-0"]')).toBeVisible();
+
+    // Spatial Timeline Scrubber filters history and resets cleanly
+    await expect(page.locator('[data-testid="timeline-scrubber"]')).toBeVisible();
+    const tlRange = page.locator('[data-testid="timeline-range"]');
+    await tlRange.fill('3');
+    await tlRange.dispatchEvent('input');
+    await expect(page.locator('[data-testid="timeline-label"]')).toContainText('Through');
+    await page.locator('[data-testid="timeline-reset"]').click();
+    await expect(page.locator('[data-testid="timeline-label"]')).toContainText('All Time');
+
     // Season Wrapped interactive 5-slide story deck opens, navigates, and offers PNG download
     await page.locator('[data-testid="wrapped-btn"]').click();
     await expect(page.locator('[data-testid="wrapped-modal"]')).toBeVisible();

@@ -32,6 +32,8 @@ import { renderAcwrCard } from '../ui/intelligence-widgets.ts';
 import { getSpatialAtlas } from '../ui/spatial-atlas.ts';
 import { renderRaceSimulator } from '../ui/race-simulator.ts';
 import { createRoutePlayer, type RoutePlayerHandle } from '../ui/route-player.ts';
+import { createSyncedSplitsPanel } from '../ui/route-splits.ts';
+import { renderMatchedRoutesCard } from '../ui/matched-routes-ui.ts';
 import { downloadRunCardPng, formatCadence } from '../ui/run-card-export.ts';
 import { destroyHeatmap, renderHeatmapTab } from '../ui/heatmap-view.ts';
 import { showToast } from '../toast.ts';
@@ -1281,6 +1283,7 @@ export function openActivityDetail(id: string): void {
         ${zoneBar}
         <h3 class="det-h">${t('det_route')}</h3>
         <div class="det-route-host">${hasRoute ? '' : `<p class="hint">${t('det_no_route')}</p>`}</div>
+        <div class="det-splits-host"></div>
       </div>
       <div class="drawer-footer">
         <button class="drawer-share-btn" type="button" data-export-card data-testid="export-run-card">${icon('share', 14)} Run Card PNG</button>
@@ -1288,8 +1291,17 @@ export function openActivityDetail(id: string): void {
       </div>
     </div>`;
 
+  const splitsPanel = createSyncedSplitsPanel(a, units, (f) => {
+    routePlayer?.seekTo(f);
+  });
+  if (splitsPanel) {
+    overlay.querySelector('.det-splits-host')!.appendChild(splitsPanel.el);
+  }
+
   if (hasRoute) {
-    routePlayer = createRoutePlayer(a, units);
+    routePlayer = createRoutePlayer(a, units, (f) => {
+      splitsPanel?.setProgress(f);
+    });
     overlay.querySelector('.det-route-host')!.appendChild(routePlayer.el);
     getSpatialAtlas().focusActivity(a);
   }
@@ -1455,6 +1467,7 @@ function renderTab(tab: TabId, acts: Activity[], ctx: DashCtx): HTMLElement {
       const frag = document.createElement('div');
       frag.className = 'stack';
       frag.appendChild(renderYoYCumulative(acts));
+      frag.appendChild(renderMatchedRoutesCard(acts, units, openActivityDetail));
       frag.appendChild(wrapPair(renderWeekly(acts), renderRoutes(acts)));
       return frag;
     }

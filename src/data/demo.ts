@@ -84,6 +84,52 @@ const TEMPLATES: SessionTemplate[] = [
   { name: 'Half Marathon Prep Long Run', type: 'Run', distKm: 21.3, paceMinPerKm: 4.88, avgHr: 160, maxHr: 176, elevM: 145, spread: 9, routeStyle: 3 },
 ];
 
+/** Synthesize a realistic rolling elevation profile (meters) along a route. */
+function makeElevationProfile(elevGainM: number, seedVal: number, count = 48): number[] {
+  const rand = seeded(seedVal);
+  const p1 = rand() * Math.PI * 2;
+  const p2 = rand() * Math.PI * 2;
+  const baseAlt = 14 + rand() * 35;
+  const amp = Math.max(8, Math.min(180, elevGainM * 0.45));
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    const hill =
+      Math.sin(t * Math.PI) * amp * 0.65 +
+      Math.sin(t * Math.PI * 3 + p1) * amp * 0.25 +
+      Math.cos(t * Math.PI * 5 + p2) * amp * 0.1;
+    out.push(+(baseAlt + Math.max(0, hill)).toFixed(1));
+  }
+  return out;
+}
+
+/** Synthesize per-km splits matching the run's distance, average pace, and hills. */
+function makeDemoSplits(
+  distanceKm: number,
+  paceMinPerKm: number,
+  elevProfile: number[],
+  avgHr: number,
+  seedVal: number,
+): Array<{ km: number; paceSec: number; elevDiffM?: number; avgHr?: number }> {
+  const rand = seeded(seedVal + 99);
+  const fullKms = Math.min(42, Math.floor(distanceKm));
+  if (fullKms < 2) return [];
+  const baseSec = paceMinPerKm * 60;
+  const splits: Array<{ km: number; paceSec: number; elevDiffM?: number; avgHr?: number }> = [];
+  for (let k = 0; k < fullKms; k++) {
+    const i0 = Math.floor((k / fullKms) * (elevProfile.length - 1));
+    const i1 = Math.min(elevProfile.length - 1, Math.floor(((k + 1) / fullKms) * (elevProfile.length - 1)));
+    const elevDiffM = Math.round(elevProfile[i1] - elevProfile[i0]);
+    const fatigueFactor = (k / fullKms - 0.5) * -6; // subtle negative split feel
+    const hillFactor = elevDiffM * 0.75;
+    const jitter = (rand() - 0.5) * 10;
+    const paceSec = Math.max(150, Math.round(baseSec + hillFactor + fatigueFactor + jitter));
+    const splitHr = Math.min(200, Math.max(105, Math.round(avgHr - 4 + (k / fullKms) * 8 + elevDiffM * 0.15)));
+    splits.push({ km: k + 1, paceSec, elevDiffM, avgHr: splitHr });
+  }
+  return splits;
+}
+
 export function generateDemoActivities(): Activity[] {
   const rand = seeded(20260401);
   const todayMs = new Date(todayLocal() + 'T07:30:00').getTime();
@@ -155,6 +201,8 @@ export function generateDemoActivities(): Activity[] {
     );
 
     const date = toLocalDate(ms);
+    const elevationProfile = makeElevationProfile(elevationGainM, 3000 + idx * 19);
+    const splits = makeDemoSplits(distanceKm, pace, elevationProfile, avgHr, 5000 + idx * 23);
     acts.push({
       id: `demo-${date}-${idx}`,
       source: 'gpx',
@@ -172,6 +220,8 @@ export function generateDemoActivities(): Activity[] {
       cadence: tpl.type === 'Run' ? Math.round(84 + rand() * 8) : Math.round(78 + rand() * 12),
       hrHistogram: makeHrHistogram(avgHr, movingTimeMin, tpl.spread),
       route,
+      elevationProfile,
+      splits,
     });
     idx++;
   }

@@ -18,6 +18,8 @@ export function mergeActivity(incoming: Activity, existing: Activity | undefined
       ...incoming,
       source: existing.source,
       route: existing.route ?? incoming.route,
+      elevationProfile: existing.elevationProfile ?? incoming.elevationProfile,
+      splits: existing.splits ?? incoming.splits,
       hrHistogram: existing.hrHistogram ?? incoming.hrHistogram,
       avgHr: existing.avgHr ?? incoming.avgHr,
       maxHr: existing.maxHr ?? incoming.maxHr,
@@ -26,6 +28,8 @@ export function mergeActivity(incoming: Activity, existing: Activity | undefined
   return {
     ...incoming,
     route: incoming.route ?? existing.route,
+    elevationProfile: incoming.elevationProfile ?? existing.elevationProfile,
+    splits: incoming.splits ?? existing.splits,
     hrHistogram: incoming.hrHistogram ?? existing.hrHistogram,
   };
 }

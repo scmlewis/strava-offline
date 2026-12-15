@@ -36,6 +36,72 @@ function decimate(pts: TrackPoint[], max = 120): [number, number][] {
   return out;
 }
 
+function decimateElevation(pts: TrackPoint[], max = 60): number[] | null {
+  const eles = pts.map((p) => p.ele).filter((e): e is number => e != null && isFinite(e));
+  if (eles.length < 4) return null;
+  if (eles.length <= max) return eles.map((e) => +e.toFixed(1));
+  const step = Math.ceil(eles.length / max);
+  const out: number[] = [];
+  for (let i = 0; i < eles.length; i += step) out.push(+eles[i].toFixed(1));
+  return out;
+}
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function extractGpxSplits(
+  pts: TrackPoint[],
+): Array<{ km: number; paceSec: number; elevDiffM?: number; avgHr?: number }> | null {
+  const valid = pts.filter((p) => p.lat != null && p.lon != null && p.t > 0);
+  if (valid.length < 4) return null;
+  const splits: Array<{ km: number; paceSec: number; elevDiffM?: number; avgHr?: number }> = [];
+  let accM = 0;
+  let splitStartT = valid[0].t;
+  let splitStartEle = valid[0].ele;
+  let hrSum = 0;
+  let hrN = 0;
+  let kmIdx = 1;
+
+  for (let i = 1; i < valid.length; i++) {
+    const prev = valid[i - 1];
+    const cur = valid[i];
+    const segM = haversineMeters(prev.lat!, prev.lon!, cur.lat!, cur.lon!);
+    if (segM < 250) accM += segM;
+    if (cur.hr != null) {
+      hrSum += cur.hr;
+      hrN++;
+    }
+    if (accM >= 1000) {
+      const dtSec = (cur.t - splitStartT) / 1000;
+      if (dtSec > 90 && dtSec < 1800) {
+        const paceSec = Math.round(dtSec / (accM / 1000));
+        const elevDiffM =
+          splitStartEle != null && cur.ele != null ? Math.round(cur.ele - splitStartEle) : undefined;
+        splits.push({
+          km: kmIdx,
+          paceSec,
+          ...(elevDiffM != null ? { elevDiffM } : {}),
+          ...(hrN > 0 ? { avgHr: Math.round(hrSum / hrN) } : {}),
+        });
+      }
+      kmIdx++;
+      accM = 0;
+      splitStartT = cur.t;
+      splitStartEle = cur.ele;
+      hrSum = 0;
+      hrN = 0;
+    }
+  }
+  return splits.length >= 2 ? splits : null;
+}
+
 export function parseGpx(
   xml: string,
   id: string,
@@ -99,6 +165,8 @@ export function parseGpx(
     cadence: null,
     hrHistogram: Object.keys(hist).length ? hist : null,
     route: decimate(points),
+    elevationProfile: decimateElevation(points),
+    splits: extractGpxSplits(points),
   };
   return { activity, points };
 }

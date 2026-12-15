@@ -64,4 +64,8 @@ export interface Activity {
   hrHistogram?: Record<number, number> | null;
   /** decimated polyline [lat, lon] for route mini-map */
   route?: [number, number][] | null;
+  /** decimated elevation samples (meters) aligned along the route */
+  elevationProfile?: number[] | null;
+  /** per-kilometer split paces and elevation delta from GPS stream */
+  splits?: Array<{ km: number; paceSec: number; elevDiffM?: number; avgHr?: number }> | null;
 }

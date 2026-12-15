@@ -75,6 +75,7 @@ function fmtElapsed(min: number): string {
 
 export interface RoutePlayerHandle {
   el: HTMLElement;
+  seekTo: (frac: number) => void;
   destroy: () => void;
 }
 
@@ -82,7 +83,11 @@ export interface RoutePlayerHandle {
  * Interactive GPS route replay widget with Play/Pause animation, scrubber slider,
  * progressive trail highlight, and live distance/time readout.
  */
-export function createRoutePlayer(activity: Activity, units: Units): RoutePlayerHandle {
+export function createRoutePlayer(
+  activity: Activity,
+  units: Units,
+  onProgress?: (frac: number) => void,
+): RoutePlayerHandle {
   const route = activity.route!;
   const W = 380;
   const H = 210;
@@ -143,6 +148,7 @@ export function createRoutePlayer(activity: Activity, units: Units): RoutePlayer
         : `${Math.round(frac * 100)}%`;
     const timeStr = activity.movingTimeMin != null ? ` · ${fmtElapsed(activity.movingTimeMin * frac)}` : '';
     readout.textContent = `${distStr}${timeStr}`;
+    onProgress?.(frac);
   };
 
   const stop = () => {
@@ -189,6 +195,10 @@ export function createRoutePlayer(activity: Activity, units: Units): RoutePlayer
 
   return {
     el,
+    seekTo: (f: number) => {
+      if (playing) stop();
+      renderAt(f);
+    },
     destroy: () => {
       playing = false;
       cancelAnimationFrame(rafId);

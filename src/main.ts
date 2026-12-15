@@ -30,6 +30,7 @@ import { renderMenuPanel, initMenu } from './ui/menu.ts';
 import { renderBanner } from './ui/banner.ts';
 import { getSpatialAtlas } from './ui/spatial-atlas.ts';
 import { openSeasonWrapped } from './ui/season-wrapped.ts';
+import { TimelineScrubberController } from './ui/timeline-scrubber.ts';
 import { toLocalDate, todayLocal } from './utils';
 import {
   applyShellI18n,
@@ -66,6 +67,18 @@ const topbarUnitBtn = document.getElementById('topbar-unit') as HTMLButtonElemen
 const topbarThemeBtn = document.getElementById('topbar-theme') as HTMLButtonElement | null;
 const topbarShortcutsBtn = document.getElementById('topbar-shortcuts') as HTMLButtonElement | null;
 const atlas = getSpatialAtlas();
+const timelineHost = document.createElement('div');
+timelineHost.id = 'timeline-scrubber';
+timelineHost.className = 'timeline-scrubber';
+timelineHost.dataset.testid = 'timeline-scrubber';
+timelineHost.hidden = true;
+toolbar.parentElement!.insertBefore(timelineHost, toolbar.nextSibling);
+const timelineScrubber = new TimelineScrubberController(timelineHost, (toDate) => {
+  filters.range = 'all';
+  filters.to = toDate;
+  buildToolbar();
+  refresh();
+});
 
 let allActs: Activity[] = [];
 let demoMode = false;
@@ -294,6 +307,7 @@ function exitDemoMode() {
   setDropzoneCompact(false);
   atlas.setPeekMode(false);
   atlas.updateActivities([]);
+  timelineScrubber.update([], '');
   buildNav();
 }
 
@@ -311,9 +325,11 @@ function refresh() {
     if (bannerEl) bannerEl.hidden = true;
     atlas.setPeekMode(false);
     atlas.updateActivities([]);
+    timelineScrubber.update([], '');
     return;
   }
 
+  timelineScrubber.update(allActs, filters.to);
   const matched = matches(allActs);
   atlas.updateActivities(matched);
   atlas.setPaused(ctx.tab === 'heatmap');

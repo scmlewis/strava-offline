@@ -164,6 +164,8 @@ export async function ingestFiles(
         ...out,
         hrHistogram: g.hrHistogram ?? out.hrHistogram,
         route: g.route ?? out.route,
+        elevationProfile: g.elevationProfile ?? out.elevationProfile,
+        splits: g.splits ?? out.splits,
         avgHr: out.avgHr ?? g.avgHr,
         maxHr: out.maxHr ?? g.maxHr,
         movingTimeMin: out.movingTimeMin ?? g.movingTimeMin,
